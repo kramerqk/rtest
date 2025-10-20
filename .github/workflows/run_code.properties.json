@@ -1,0 +1,8 @@
+{
+    "name": "Run Python script",
+    "description": "Runs the Python real_time.py code..",
+    "iconName": "octicon rocket",
+    "categories": [
+        "Python"
+    ]
+}
