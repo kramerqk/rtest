@@ -1,0 +1,8 @@
+{
+    "name": "Ruff",
+    "description": "Ruff Python code formatting.",
+    "iconName": "octicon code-review",
+    "categories": [
+        "Python"
+    ]
+}
