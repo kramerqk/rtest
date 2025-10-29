@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Electron density – isosurface</title>
+<style>
+  html,body{margin:0;height:100%;background:#121212;color:#ddd;font:14px/1.35 system-ui,sans-serif}
+  #app{width:100vw;height:100vh}
+  .hud{position:fixed;top:10px;left:10px;background:rgba(0,0,0,.45);padding:8px 10px;border-radius:6px}
+  .hud kbd{background:#222;border:1px solid #555;border-bottom-color:#333;padding:2px 5px;border-radius:4px}
+  .row{display:flex;gap:.5rem;align-items:center;margin-top:.25rem}
+  input[type="range"]{width:240px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="hud">
+  <div><b>Isosurface</b>: adjust threshold</div>
+  <div class="row">
+    <label for="iso">iso</label>
+    <input id="iso" type="range" min="0" max="1" step="0.005" value="0.2">
+    <span id="isoVal">0.20</span>
+  </div>
+  <div id="stats" class="row">Loading…</div>
+  <div class="row"><small>Drag to orbit, scroll to zoom.</small></div>
+</div>
+
+<script type="module">
+  import * as THREE from 'https://unpkg.com/three@0.169.0/build/three.module.js';
+  import { OrbitControls } from 'https://unpkg.com/three@0.169.0/examples/jsm/controls/OrbitControls.js?module';
+  import { MarchingCubes } from 'https://unpkg.com/three@0.169.0/examples/jsm/objects/MarchingCubes.js?module';
+
+  // ---------- loading ----------
+  async function loadMeta(url){ const r=await fetch(url); if(!r.ok) throw new Error(url+': '+r.status); return r.json(); }
+  async function loadBin(url){ const r=await fetch(url); if(!r.ok) throw new Error(url+': '+r.status); return new Float32Array(await r.arrayBuffer()); }
+
+  // ---------- utils ----------
+  function arrayMinMax(a){
+    let mn=Infinity,mx=-Infinity;
+    for(let i=0;i<a.length;i++){ const v=a[i]; if(v<mn) mn=v; if(v>mx) mx=v; }
+    return [mn,mx];
+  }
+
+  // Trilinear resampling from (nx,ny,nz) volume -> (n,n,n) cubic field for MarchingCubes
+  function resampleToCube(src, nx, ny, nz, n){
+    const dst = new Float32Array(n*n*n);
+    const sx = (nx-1)/(n-1), sy = (ny-1)/(n-1), sz = (nz-1)/(n-1);
+    const idxSrc = (x,y,z)=> (x*ny + y)*nz + z;
+    for(let i=0;i<n;i++){
+      const x = i*sx; const x0 = Math.floor(x), x1 = Math.min(nx-1, x0+1); const tx = x - x0;
+      for(let j=0;j<n;j++){
+        const y = j*sy; const y0 = Math.floor(y), y1 = Math.min(ny-1, y0+1); const ty = y - y0;
+        for(let k=0;k<n;k++){
+          const z = k*sz; const z0 = Math.floor(z), z1 = Math.min(nz-1, z0+1); const tz = z - z0;
+          const c000 = src[idxSrc(x0,y0,z0)], c100 = src[idxSrc(x1,y0,z0)],
+                c010 = src[idxSrc(x0,y1,z0)], c110 = src[idxSrc(x1,y1,z0)],
+                c001 = src[idxSrc(x0,y0,z1)], c101 = src[idxSrc(x1,y0,z1)],
+                c011 = src[idxSrc(x0,y1,z1)], c111 = src[idxSrc(x1,y1,z1)];
+          const c00 = c000*(1-tx) + c100*tx;
+          const c10 = c010*(1-tx) + c110*tx;
+          const c01 = c001*(1-tx) + c101*tx;
+          const c11 = c011*(1-tx) + c111*tx;
+          const c0  = c00*(1-ty) + c10*ty;
+          const c1  = c01*(1-ty) + c11*ty;
+          dst[(i*n + j)*n + k] = c0*(1-tz) + c1*tz;
+        }
+      }
+    }
+    return dst;
+  }
+
+  // ---------- main ----------
+  async function main(){
+    // load your exported files (same folder as this HTML)
+    const meta = await loadMeta('density_initial_meta.json');
+    const raw  = await loadBin('density_initial.bin');   // Float32Array length nx*ny*nz
+
+    const { nx, ny, nz } = meta;
+
+    // Volume might already be normalized (if you wrote normalized=true). If not, normalize for isosurface selection.
+    let data = raw;
+    let [mn, mx] = arrayMinMax(data);
+    const normalized = (meta.normalized === true) || (mx <= 1.001 && mn >= -0.001);
+    if(!normalized){
+      // min-max normalize to [0,1] for the marching field; preserve true min/max in HUD
+      const range = (mx - mn) || 1.0;
+      const tmp = new Float32Array(data.length);
+      for(let i=0;i<data.length;i++) tmp[i] = (data[i]-mn)/range;
+      data = tmp;
+    }
+
+    // Choose marching resolution (performance vs quality)
+    // You can crank this to 128 or 160 for nicer surfaces if your GPU handles it.
+    const RES = Math.min(128, Math.max(nx, ny, nz));
+
+    // Resample to cubic grid
+    const field = resampleToCube(data, nx, ny, nz, RES);
+    const [, fmax] = arrayMinMax(field);
+
+    // ---------- scene ----------
+    const app = document.getElementById('app');
+    const scene = new THREE.Scene(); scene.background = new THREE.Color(0x121212);
+
+    // keep object scaled to original aspect ratio
+    const scaleX = nx, scaleY = ny, scaleZ = nz;
+
+    const camera = new THREE.PerspectiveCamera(50, app.clientWidth/app.clientHeight, 0.1, 5000);
+    camera.position.set(0, -Math.max(scaleX,scaleY,scaleZ)*1.2, Math.max(scaleX,scaleY,scaleZ)*1.0);
+
+    const renderer = new THREE.WebGLRenderer({ antialias:true });
+    renderer.setSize(app.clientWidth, app.clientHeight);
+    app.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(scaleX/2, scaleY/2, scaleZ/2);
+    controls.update();
+
+    // lights
+    scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+    const dir = new THREE.DirectionalLight(0xffffff, 0.8);
+    dir.position.set(1,2,3);
+    scene.add(dir);
+
+    // MarchingCubes object
+    const material = new THREE.MeshStandardMaterial({
+      color: 0x00ffff,
+      metalness: 0.1,
+      roughness: 0.9,
+      side: THREE.DoubleSide
+    });
+
+    const mc = new MarchingCubes(RES, material, false, false);
+    mc.enableUvs = false;
+    mc.enableColors = false;
+
+    // Copy field into the marching cubes buffer
+    // (MarchingCubes expects a Float32Array of length RES^3 in mc.field)
+    mc.reset();
+    mc.field.set(field);
+    mc.update(); // build geometry once initially
+
+    // Scale to original grid size and move so it's nicely centered
+    mc.scale.set(scaleX, scaleY, scaleZ);
+    mc.position.set(scaleX/2, scaleY/2, scaleZ/2);
+    scene.add(mc);
+
+    // HUD
+    const stats = document.getElementById('stats');
+    stats.textContent = `ρ min/max: ${meta.rho_min.toExponential(3)} / ${meta.rho_max.toExponential(3)}  (Bohr^-3)  |  resampled: ${RES}³`;
+
+    // Iso control
+    const isoSlider = document.getElementById('iso');
+    const isoVal = document.getElementById('isoVal');
+
+    // pick a reasonable default isovalue in [0,1]; 0.2…0.3 often looks good
+    let iso = parseFloat(isoSlider.value);
+    function applyIso(){
+      iso = parseFloat(isoSlider.value);
+      isoVal.textContent = iso.toFixed(2);
+      // MarchingCubes uses "isolation" in the same scale as the field values
+      mc.isolation = iso * (fmax || 1.0);
+      mc.update(); // rebuild after changing isolation
+    }
+    applyIso();
+    isoSlider.addEventListener('input', applyIso);
+
+    // resize
+    window.addEventListener('resize', ()=>{
+      camera.aspect = app.clientWidth/app.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(app.clientWidth, app.clientHeight);
+    });
+
+    // render loop
+    (function animate(){
+      requestAnimationFrame(animate);
+      mc.update();
+      renderer.render(scene, camera);
+    })();
+  }
+
+  main().catch(err=>{
+    console.error(err);
+    alert("Failed: "+err.message);
+  });
+</script>
+</body>
+</html>

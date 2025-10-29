@@ -6,6 +6,7 @@ from pyscf.lib import logger
 from pyscf import ao2mo
 from pyscf import dft
 from pyscf.mp.mp2 import get_nocc, get_nmo
+from visualization.threejs_dm import visualize_density_threejs
 
 einsum = lib.einsum
 
@@ -222,6 +223,28 @@ if __name__ == "__main__":
 
   tdhf.eris = eris  # Electron Repulsion Integrals
 
+  # visualize dm0
+  
+  # rho, (x, y, z) = visualize_density_threejs(
+  #   mol,
+  #   mf.mo_coeff,
+  #   dm0,
+  #   out_html_path="initial_density.html",
+  #   nx=60,
+  #   ny=60,
+  #   nz=60,
+  #   padding=3.0,
+  #   symmetrize=True,
+  #   normalize=True,
+  # )
+  
+  rho0, _ = visualize_density_threejs(
+    mol=mol,
+    C_mo=tdhf.eris.mo_coeff,
+    D_mo=dm0,                    # MO-basis diagonal occupancy matrix
+    out_html_path="density_initial.html"
+  )
+
   # Fortpflanzung der Dichtematrix
   # Density matrix evolution using Runge-Kutta 4th order method
   def step(func, t, y, dt):
@@ -247,6 +270,16 @@ if __name__ == "__main__":
   init = -1.0 * np.einsum(
     "ij,ij->", dipole[2, :, :], dm
   )  # Einstein Summationskonvention, ij,ji sind Subscripts (komma-separiert),
+
+  # visualize dm0
+  
+  rho0, _ = visualize_density_threejs(
+    mol=mol,
+    C_mo=tdhf.eris.mo_coeff,
+    D_mo=dm0,                    # MO-basis diagonal occupancy matrix
+    out_html_path="density_initial.html"
+  )
+
 
   counter = 0
   for t in time:

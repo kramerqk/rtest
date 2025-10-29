@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Electron density – volume rendering</title>
+<style>
+  html,body{margin:0;height:100%;background:#121212;color:#ddd;font:14px/1.35 system-ui,sans-serif}
+  #app{width:100vw;height:100vh}
+  .hud{position:fixed;top:10px;left:10px;background:rgba(0,0,0,.45);padding:8px 10px;border-radius:6px}
+  .hud kbd{background:#222;border:1px solid #555;border-bottom-color:#333;padding:2px 5px;border-radius:4px}
+  .row{display:flex;gap:.5rem;align-items:center;margin-top:.25rem}
+  input[type="range"]{width:220px}
+  label{width:70px;opacity:.8}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="hud">
+  <div><b>Volume</b>: ray-marched 3D density</div>
+  <div class="row"><label for="density">density</label><input id="density" type="range" min="0" max="5" step="0.01" value="1.2"><span id="densityVal">1.20</span></div>
+  <div class="row"><label for="steps">steps</label><input id="steps" type="range" min="32" max="512" step="1" value="192"><span id="stepsVal">192</span></div>
+  <div class="row"><label for="gamma">gamma</label><input id="gamma" type="range" min="0.4" max="2.2" step="0.01" value="1.0"><span id="gammaVal">1.00</span></div>
+  <div id="stats" class="row">Loading…</div>
+  <div class="row"><small>Drag to orbit, scroll to zoom.</small></div>
+</div>
+
+<script type="module">
+import * as THREE from 'https://unpkg.com/three@0.169.0/build/three.module.js';
+import { OrbitControls } from 'https://unpkg.com/three@0.169.0/examples/jsm/controls/OrbitControls.js?module';
+
+async function loadMeta(url){ const r=await fetch(url); if(!r.ok) throw new Error(url+': '+r.status); return r.json(); }
+async function loadBin(url){ const r=await fetch(url); if(!r.ok) throw new Error(url+': '+r.status); return new Float32Array(await r.arrayBuffer()); }
+
+function arrayMinMax(a){ let mn=Infinity,mx=-Infinity; for(let i=0;i<a.length;i++){const v=a[i]; if(v<mn) mn=v; if(v>mx) mx=v;} return [mn,mx]; }
+
+// Optional: resample to edge length <= MAX to keep texture practical
+function resampleToCube(src, nx, ny, nz, n){
+  const dst = new Float32Array(n*n*n);
+  const sx = (nx-1)/(n-1), sy = (ny-1)/(n-1), sz = (nz-1)/(n-1);
+  const idx = (x,y,z)=> (x*ny + y)*nz + z;
+  for(let i=0;i<n;i++){
+    const x=i*sx, x0=Math.floor(x), x1=Math.min(nx-1,x0+1), tx=x-x0;
+    for(let j=0;j<n;j++){
+      const y=j*sy, y0=Math.floor(y), y1=Math.min(ny-1,y0+1), ty=y-y0;
+      for(let k=0;k<n;k++){
+        const z=k*sz, z0=Math.floor(z), z1=Math.min(nz-1,z0+1), tz=z-z0;
+        const c000=src[idx(x0,y0,z0)], c100=src[idx(x1,y0,z0)], c010=src[idx(x0,y1,z0)], c110=src[idx(x1,y1,z0)];
+        const c001=src[idx(x0,y0,z1)], c101=src[idx(x1,y0,z1)], c011=src[idx(x0,y1,z1)], c111=src[idx(x1,y1,z1)];
+        const c00=c000*(1-tx)+c100*tx, c10=c010*(1-tx)+c110*tx, c01=c001*(1-tx)+c101*tx, c11=c011*(1-tx)+c111*tx;
+        const c0=c00*(1-ty)+c10*ty,  c1=c01*(1-ty)+c11*ty;
+        dst[(i*n + j)*n + k] = c0*(1-tz) + c1*tz;
+      }
+    }
+  }
+  return dst;
+}
+
+// --- shaders (ray-box intersection + front-to-back compositing) ---
+const vert = /* glsl */`
+  precision highp float;
+  in vec3 position;
+  uniform mat4 modelViewMatrix;
+  uniform mat4 projectionMatrix;
+  uniform mat4 modelMatrix;
+  out vec3 vPosObj;      // object-space position
+  out vec3 vPosWorld;    // world-space (for shading if needed)
+  void main(){
+    vPosObj = position;                  // box is defined in object space [-0.5, 0.5]^3
+    vec4 pw = modelMatrix * vec4(position,1.0);
+    vPosWorld = pw.xyz;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0);
+  }
+`;
+
+const frag = /* glsl */`
+  precision highp float;
+  precision highp sampler3D;
+
+  in vec3 vPosObj;
+  in vec3 vPosWorld;
+  out vec4 outColor;
+
+  uniform sampler3D u_volume;   // normalized to [0,1]
+  uniform mat4 u_modelMatrix;
+  uniform mat4 u_modelMatrixInv;
+  uniform vec3 u_cameraWorld;
+  uniform float u_density;      // opacity scale
+  uniform float u_steps;        // number of ray steps
+  uniform float u_gamma;        // display gamma
+  uniform vec3 u_texScale;      // non-cubic aspect correction
+  uniform bool u_useMIP;        // optional maximum-intensity projection
+
+  // Ray/box intersection for AABB [-0.5,0.5]^3 in object space
+  bool intersectBox(vec3 ro, vec3 rd, out float t0, out float t1){
+    vec3 tMin = (-0.5 - ro) / rd;
+    vec3 tMax = ( 0.5 - ro) / rd;
+    vec3 t1v = min(tMin, tMax);
+    vec3 t2v = max(tMin, tMax);
+    t0 = max(max(t1v.x, t1v.y), t1v.z);
+    t1 = min(min(t2v.x, t2v.y), t2v.z);
+    return t1 > max(t0, 0.0);
+  }
+
+  vec3 transfer(float s){
+    // simple cool-to-warm ramp; feel free to swap
+    // s in [0,1]
+    float x = clamp(s,0.0,1.0);
+    return vec3(
+      smoothstep(0.0,1.0,x),
+      smoothstep(0.2,0.9,1.0-abs(x*2.0-1.0)),
+      smoothstep(0.0,1.0,1.0-x)
+    );
+  }
+
+  void main(){
+    // get camera ray in object space
+    vec3 roWorld = u_cameraWorld;
+    vec3 roObj = (u_modelMatrixInv * vec4(roWorld,1.0)).xyz;
+    vec3 rdObj = normalize(vPosObj - roObj); // direction through this fragment
+
+    float tNear, tFar;
+    if(!intersectBox(roObj, rdObj, tNear, tFar)){ discard; }
+
+    // march from entry point
+    float dt = (tFar - max(tNear,0.0)) / u_steps;
+    vec3 p = roObj + rdObj * max(tNear,0.0);
+
+    // convert object-space [-0.5,0.5] to texture coords [0,1]
+    vec3 accRGB = vec3(0.0);
+    float accA = 0.0;
+    float maxS = 0.0;
+
+    for (int i=0;i<2048;i++){
+      if(float(i) >= u_steps) break;
+      vec3 uv = p + vec3(0.5);
+      // anisotropic voxel scale to keep sampling roughly uniform
+      uv *= u_texScale;
+
+      // bail if fully outside after precision creep
+      if (any(lessThan(uv, vec3(0.0))) || any(greaterThan(uv, vec3(1.0)))) break;
+
+      float s = texture(u_volume, uv).r;    // [0,1]
+      maxS = max(maxS, s);
+
+      // front-to-back compositing
+      float a = 1.0 - exp(-u_density * s);  // opacity from density
+      vec3  c = transfer(s);
+      accRGB += (1.0 - accA) * a * c;
+      accA   += (1.0 - accA) * a;
+
+      if (accA > 0.995) break;  // early exit
+      p += rdObj * dt;
+    }
+
+    vec3 color = accRGB;
+    if (u_useMIP) {
+      color = transfer(maxS);
+      accA = clamp(u_density*maxS, 0.0, 1.0);
+    }
+
+    // gamma
+    color = pow(color, vec3(1.0/u_gamma));
+    outColor = vec4(color, accA);
+    if (outColor.a <= 0.01) discard;
+  }
+`;
+
+// ---- main ----
+async function main(){
+  const meta = await loadMeta('density_initial_meta.json');
+  const raw  = await loadBin('density_initial.bin');
+  const { nx, ny, nz } = meta;
+
+  // normalize to [0,1] for volume sampling
+  let data = raw;
+  let [mn, mx] = arrayMinMax(data);
+  const already01 = (meta.normalized === true) || (mx <= 1.001 && mn >= -0.001);
+  if(!already01){
+    const range = (mx - mn) || 1.0;
+    const tmp = new Float32Array(data.length);
+    for(let i=0;i<data.length;i++) tmp[i] = (data[i]-mn)/range;
+    data = tmp;
+  }
+
+  // optional downsampling to keep GPU happy
+  const MAX_SIDE = 192;  // 128–256 is typical; tweak as needed
+  const target = Math.min(MAX_SIDE, Math.max(nx,ny,nz));
+  let sx=nx, sy=ny, sz=nz;
+  if (target !== Math.max(nx,ny,nz)) {
+    const N = Math.round(target);
+    data = resampleToCube(data, nx, ny, nz, N);
+    sx = sy = sz = N;
+  }
+
+  // three.js scene
+  const app = document.getElementById('app');
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x121212);
+  const camera = new THREE.PerspectiveCamera(50, app.clientWidth/app.clientHeight, 0.1, 5000);
+  const maxDim = Math.max(nx,ny,nz);
+  camera.position.set(0, -maxDim*1.6, maxDim*1.2);
+
+  const renderer = new THREE.WebGLRenderer({antialias:true});
+  renderer.setSize(app.clientWidth, app.clientHeight);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  app.appendChild(renderer.domElement);
+
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.target.set(0,0,0);
+  controls.update();
+
+  // create 3D texture
+  const tex = new THREE.Data3DTexture(data, sx, sy, sz);
+  tex.format = THREE.RedFormat;
+  tex.type = THREE.FloatType;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.unpackAlignment = 1;
+  tex.needsUpdate = true;
+
+  // unit cube in object space [-0.5,0.5]^3; scale to data aspect for navigation only
+  const box = new THREE.BoxGeometry(1,1,1);
+
+  // --- make sure WebGL2 is available ---
+  if (!renderer.capabilities.isWebGL2) {
+    alert('WebGL2 is required for this volume rendering.');
+    return;
+  }
+
+  // --- then build the material ---
+const mat = new THREE.RawShaderMaterial({
+  vertexShader: vert,
+  fragmentShader: frag,
+  transparent: true,
+  depthWrite: false,
+  uniforms: {
+    u_volume: { value: tex },
+    u_modelMatrix: { value: new THREE.Matrix4() },
+    u_modelMatrixInv: { value: new THREE.Matrix4() },
+    u_cameraWorld: { value: new THREE.Vector3() },
+    u_density: { value: 1.2 },
+    u_steps: { value: 192.0 },
+    u_gamma: { value: 1.0 },
+    u_texScale: { value: new THREE.Vector3(
+      nx / Math.max(nx, ny, nz),
+      ny / Math.max(nx, ny, nz),
+      nz / Math.max(nx, ny, nz)
+    ) },
+    u_useMIP: { value: false }
+  },
+  glslVersion: THREE.GLSL3, // ✅ ADD THIS LINE
+});
+  const mesh = new THREE.Mesh(box, mat);
+  // visually scale to voxel extents (purely for navigation/feel)
+  mesh.scale.set(nx, ny, nz).multiplyScalar(1.0/Math.max(nx,ny,nz)); // keeps size reasonable in scene
+  scene.add(mesh);
+
+  // simple lights for UI consistency (not used in shader)
+  scene.add(new THREE.AmbientLight(0xffffff, 0.4));
+  const dir = new THREE.DirectionalLight(0xffffff, 0.6); dir.position.set(1,2,3); scene.add(dir);
+
+  // HUD
+  const stats = document.getElementById('stats');
+  if (Number.isFinite(meta.rho_min) && Number.isFinite(meta.rho_max)) {
+    stats.textContent = `ρ min/max: ${meta.rho_min.toExponential(3)} / ${meta.rho_max.toExponential(3)}  |  texture: ${sx}×${sy}×${sz}`;
+  } else {
+    stats.textContent = `texture: ${sx}×${sy}×${sz}`;
+  }
+
+  // controls
+  const densityEl = document.getElementById('density'), densityVal = document.getElementById('densityVal');
+  const stepsEl = document.getElementById('steps'), stepsVal = document.getElementById('stepsVal');
+  const gammaEl = document.getElementById('gamma'), gammaVal = document.getElementById('gammaVal');
+
+  const updateUniformsFromUI = ()=>{
+    mat.uniforms.u_density.value = parseFloat(densityEl.value);
+    densityVal.textContent = mat.uniforms.u_density.value.toFixed(2);
+    mat.uniforms.u_steps.value = parseFloat(stepsEl.value);
+    stepsVal.textContent = stepsEl.value;
+    mat.uniforms.u_gamma.value = parseFloat(gammaEl.value);
+    gammaVal.textContent = mat.uniforms.u_gamma.value.toFixed(2);
+  };
+  updateUniformsFromUI();
+  densityEl.addEventListener('input', updateUniformsFromUI);
+  stepsEl.addEventListener('input', updateUniformsFromUI);
+  gammaEl.addEventListener('input', updateUniformsFromUI);
+
+  // resize
+  window.addEventListener('resize', ()=>{
+    camera.aspect = app.clientWidth/app.clientHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(app.clientWidth, app.clientHeight);
+  });
+
+  // render loop
+  (function animate(){
+    requestAnimationFrame(animate);
+    // keep uniforms updated
+    mesh.updateMatrixWorld();
+    mat.uniforms.u_modelMatrix.value.copy(mesh.matrixWorld);
+    mat.uniforms.u_modelMatrixInv.value.copy(mesh.matrixWorld).invert();
+    mat.uniforms.u_cameraWorld.value.copy(camera.position);
+    renderer.render(scene, camera);
+  })();
+}
+
+main().catch(err=>{ console.error(err); alert("Failed: "+err.message); });
+</script>
+</body>
+</html>

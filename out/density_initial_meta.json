@@ -1,0 +1,1 @@
+{"nx": 60, "ny": 60, "nz": 60, "xmin": -3.0, "xmax": 3.0, "ymin": -3.0, "ymax": 3.0, "zmin": -3.0, "zmax": 4.889726124565062, "rho_min": 5.962589928215949e-07, "rho_max": 0.3257926182826723, "filename": "density_initial.bin", "normalized": true}
