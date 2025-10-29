@@ -228,28 +228,28 @@ async function main(){
   }
 
   // --- then build the material ---
-const mat = new THREE.RawShaderMaterial({
-  vertexShader: vert,
-  fragmentShader: frag,
-  transparent: true,
-  depthWrite: false,
-  uniforms: {
-    u_volume: { value: tex },
-    u_modelMatrix: { value: new THREE.Matrix4() },
-    u_modelMatrixInv: { value: new THREE.Matrix4() },
-    u_cameraWorld: { value: new THREE.Vector3() },
-    u_density: { value: 1.2 },
-    u_steps: { value: 192.0 },
-    u_gamma: { value: 1.0 },
-    u_texScale: { value: new THREE.Vector3(
-      nx / Math.max(nx, ny, nz),
-      ny / Math.max(nx, ny, nz),
-      nz / Math.max(nx, ny, nz)
-    ) },
-    u_useMIP: { value: false }
-  },
-  glslVersion: THREE.GLSL3, // ✅ ADD THIS LINE
-});
+  const mat = new THREE.RawShaderMaterial({
+    vertexShader: vert,
+    fragmentShader: frag,
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      u_volume: { value: tex },
+      u_modelMatrix: { value: new THREE.Matrix4() },
+      u_modelMatrixInv: { value: new THREE.Matrix4() },
+      u_cameraWorld: { value: new THREE.Vector3() },
+      u_density: { value: 1.2 },
+      u_steps: { value: 192.0 },
+      u_gamma: { value: 1.0 },
+      u_texScale: { value: new THREE.Vector3(
+        nx / Math.max(nx, ny, nz),
+        ny / Math.max(nx, ny, nz),
+        nz / Math.max(nx, ny, nz)
+      ) },
+      u_useMIP: { value: false }
+    },
+    glslVersion: THREE.GLSL3, // ✅ ADD THIS LINE
+  });
   const mesh = new THREE.Mesh(box, mat);
   // visually scale to voxel extents (purely for navigation/feel)
   mesh.scale.set(nx, ny, nz).multiplyScalar(1.0/Math.max(nx,ny,nz)); // keeps size reasonable in scene
