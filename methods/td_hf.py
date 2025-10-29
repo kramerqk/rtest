@@ -21,6 +21,32 @@ class Pulse:
     pulse = self.intensity * np.exp(-0.5 * (time - self.center) ** 2 / self.standard_dev**2)
     return pulse
 
+  def ao2mo(self, mo_coeff=None):
+    nmo = self.nmo
+    nao = self.mo_coeff.shape[0]
+    nmo_pair = nmo * (nmo + 1) // 2
+    nao_pair = nao * (nao + 1) // 2
+    mem_incore = (max(nao_pair**2, nmo**4) + nmo_pair**2) * 8 / 1e6
+    mem_now = lib.current_memory()[0]
+    if (
+      self._scf._eri is not None
+      and (mem_incore + mem_now < self.max_memory)
+      or self.mol.incore_anyway
+    ):
+      return _make_eris_incore(self, mo_coeff)
+
+    elif getattr(self._scf, "with_df", None):
+      logger.warn(
+        self,
+        "RT Exact detected DF being used in the HF object. "
+        "MO integrals are computed based on the DF 3-index tensors.",
+      )
+      raise NotImplementedError
+      # return _make_df_eris_outcore(self, mo_coeff)
+
+    else:
+      pass
+
 if __name__ == "__main__":
   #define molecule
   mol = gto.Mole()  # NOTE: Gaussian Type Orbitals
