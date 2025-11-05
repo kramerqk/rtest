@@ -1,0 +1,4 @@
+# Output directories and files
+out/*.json
+out/*.bin
+out/node_modules/

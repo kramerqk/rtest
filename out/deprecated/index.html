@@ -19,7 +19,7 @@
   <div><b>Isosurface</b>: adjust threshold</div>
   <div class="row">
     <label for="iso">iso</label>
-    <input id="iso" type="range" min="0" max="1" step="0.005" value="0.2">
+    <input id="iso" type="range" min="0" max="1" step="0.001" value="0.2">
     <span id="isoVal">0.20</span>
   </div>
   <div id="stats" class="row">Loading…</div>
@@ -73,8 +73,10 @@
   // ---------- main ----------
   async function main(){
     // load your exported files (same folder as this HTML)
-    const meta = await loadMeta('density_initial_meta.json');
-    const raw  = await loadBin('density_initial.bin');   // Float32Array length nx*ny*nz
+    // const meta = await loadMeta('density_initial_meta.json');
+    // const raw  = await loadBin('density_initial.bin');   // Float32Array length nx*ny*nz
+    const meta = await loadMeta('density_diff_t0.05_meta.json');
+    const raw  = await loadBin('density_diff_t0.05.bin');
 
     const { nx, ny, nz } = meta;
 

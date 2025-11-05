@@ -3,9 +3,9 @@ import numpy as np
 
 
 class Observable:
-  def __init__(self, dt_between_calculations: int, name: Literal["dipole", "energy"]):
-    if name not in ("dipole", "energy"):
-        raise ValueError("name must be 'dipole' or 'energy'")
+  def __init__(self, dt_between_calculations: int, name: Literal["induced_dipole", "energy"]):
+    if name not in ("induced_dipole", "energy"):
+        raise ValueError("name must be 'induced_dipole' or 'energy'")
     self.name = name
     self.timesteps_between_calculations = dt_between_calculations
 
@@ -27,9 +27,13 @@ class Cfg:
       dt=0.01, 
       time_frame=500, 
       laser_pulses: List[Pulse]=[DEFAULT_PULSE],
-      observables: List[Observable] = [Observable(name="dipole", dt_between_calculations=1)]
+      observables: List[Observable] = [Observable(name="induced_dipole", dt_between_calculations=1)],
+      atom = "H 0.0 0.0 0.0; H 0.0 0.0 1.0", # geometry of H2 molecule
+      basis = "sto-3g"  # basis set
     ):
     self.dt = dt
     self.time_frame = time_frame
     self.laser_pulses = laser_pulses
     self.observables = observables
+    self.atom = atom
+    self.basis = basis

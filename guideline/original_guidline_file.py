@@ -249,7 +249,7 @@ if __name__ == '__main__':
     # Reference LR-TDHF calculation
     mytd = tddft.TDDFT(mf)
     mytd.nstates = 2
-    mytd.kernel()  
+    mytd.kernel()
 
     ha_to_ev = 27.2114
     speed_of_light = 137.03599908410834

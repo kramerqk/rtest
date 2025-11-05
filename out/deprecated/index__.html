@@ -168,8 +168,10 @@ const frag = /* glsl */`
 
 // ---- main ----
 async function main(){
-  const meta = await loadMeta('density_initial_meta.json');
-  const raw  = await loadBin('density_initial.bin');
+  // const meta = await loadMeta('density_initial_meta.json');
+  // const raw  = await loadBin('density_initial.bin');
+  const meta = await loadMeta('density_diff_t0.05_meta.json');
+  const raw  = await loadBin('density_diff_t0.05.bin');
   const { nx, ny, nz } = meta;
 
   // normalize to [0,1] for volume sampling
@@ -250,10 +252,23 @@ async function main(){
     },
     glslVersion: THREE.GLSL3, // ✅ ADD THIS LINE
   });
+
+
+
+  // const mesh = new THREE.Mesh(box, mat);
+  // // visually scale to voxel extents (purely for navigation/feel)
+  // mesh.scale.set(nx, ny, nz).multiplyScalar(1.0/Math.max(nx,ny,nz)); // keeps size reasonable in scene
+  // scene.add(mesh);
+
+  // --- scale factor for the whole scene ---
+  const SCALE = 100.0; // 👈 change this to make the model larger or smaller
+
   const mesh = new THREE.Mesh(box, mat);
-  // visually scale to voxel extents (purely for navigation/feel)
-  mesh.scale.set(nx, ny, nz).multiplyScalar(1.0/Math.max(nx,ny,nz)); // keeps size reasonable in scene
+  mesh.scale.set(nx, ny, nz)
+    .multiplyScalar(SCALE / Math.max(nx, ny, nz)); // uniformly scale up
   scene.add(mesh);
+
+
 
   // simple lights for UI consistency (not used in shader)
   scene.add(new THREE.AmbientLight(0xffffff, 0.4));
