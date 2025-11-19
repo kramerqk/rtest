@@ -1,0 +1,302 @@
+#!/usr/bin/env python
+import numpy as np
+
+from pyscf import lib
+from pyscf.lib import logger
+from pyscf import ao2mo
+from pyscf import dft
+from pyscf.mp.mp2 import get_nocc, get_nmo
+
+from pyscf import gto, scf, tddft
+import matplotlib.pyplot as plt
+from scipy.fft import fft, fftfreq
+
+
+#TODO dont use sys path hack
+from pathlib import Path
+import sys
+sys.path.append(str(Path(__file__).resolve().parents[2]))
+from modules import propagators                # import the module
+from settings import Cfg
+from visualization.threejs_dm import visualize_density_threejs
+
+# from TDHF_Proto.modules import propagators
+# from TDHF_Proto.methods.tdhf import tdhf_config
+
+
+
+# import lib
+
+# my_settings = td_hf.SettingClasses.Settings(
+#   dt=0.01,
+#   observables=[
+#     td_hf.SettingClasses.Observable(
+#       name="induced_dipole",
+#       time_between_calculations=td_hf.Operator(ao_matrix=np.eye(2)),
+#     )
+#   ]
+# )
+
+# td_hf_simulation(settings=lib.Settings(dt=0.01,))
+
+class Operator:
+  def __init__(self, mo_matrix=None, ao_matrix=None):
+    if mo_matrix is None and ao_matrix is None:
+      raise ValueError("Either mo_matrix or ao_matrix must be provided.")
+    self.mo_matrix = mo_matrix
+    self.ao_matrix = ao_matrix
+
+class DipoleOperator(Operator):
+  """ Operator that also has an init value attribute
+  """
+  def __init__(self, mo_matrix=None, ao_matrix=None, init_value=None):
+    super().__init__(mo_matrix=mo_matrix, ao_matrix=ao_matrix)
+    self.init_value = init_value
+
+def update_fock(hcore, eri_mo, dm, dipole_operator, laser_pulses, t):
+  # CALCULATE FOCK FROM CURRENT (at time t) DM
+  
+  # add hcore (depends on basis functions only)
+  fock = np.array(hcore,dtype='complex') # TODO make global so reuse memory
+  # add Coulomb term
+  fock += np.einsum('pqrs,pq->rs',eri_mo, dm)
+  # add Exchange term
+  fock -= 0.5 * np.einsum('prqs,pq->rs',eri_mo, dm)
+  # add Laser interaction 
+  # (add dipole operator matrix, because H with electric field is 
+  # H_old + E(t)*mu which, when expressed in basis form, is 
+  # F = H_old_matrix - E(t)*mu_matrix)
+  
+  # CALC LASER FIELD INTENSITY AT TIME T
+  total_laser_E_x = 0.0
+  total_laser_E_y = 0.0
+  total_laser_E_z = 0.0
+  for pulse in laser_pulses:
+    match pulse.axis:
+      case "x":
+        total_laser_E_x += pulse.get_laserpulse(t)
+      case "y":
+        total_laser_E_y += pulse.get_laserpulse(t)
+      case "z":
+        total_laser_E_z += pulse.get_laserpulse(t)
+  
+  fock += -1.0 * total_laser_E_x * dipole_operator.mo_matrix[0, :, :]  # interaction along x-axis
+  fock += -1.0 * total_laser_E_y * dipole_operator.mo_matrix[1, :, :]  # interaction along y-axis
+  fock += -1.0 * total_laser_E_z * dipole_operator.mo_matrix[2, :, :]  # interaction along z-axis
+
+  return fock
+
+# DEF FOCK-DM COMMUTATOR FUNCTION
+
+def dm_differential_eq_from_EOM(t, dm, *args, **kwargs):
+  
+  # fock = kwargs.get("fock")
+  
+  hcore = kwargs.get("hcore")
+  eri_mo = kwargs.get("eri_mo")
+  dipole_operator = kwargs.get("dipole_operator")
+  laser_pulses = kwargs.get("laser_pulses")
+  
+  if hcore is None or eri_mo is None or dipole_operator is None or laser_pulses is None:
+    raise ValueError(f"hcore, eri_mo, dipole_operator, and laser_pulses must be provided as keyword arguments. \
+                     Currently missing: {', '.join([name for name, val in [('hcore', hcore), ('eri_mo', eri_mo), ('dipole_operator', dipole_operator), ('laser_pulses', laser_pulses)] if val is None])}")
+  
+  fock = update_fock(hcore=hcore, eri_mo=eri_mo, dm=dm, dipole_operator=dipole_operator, laser_pulses=laser_pulses, t=t)
+  
+  if fock is None:
+    if len(args) > 0:
+      fock = args[0]
+    else:
+      raise ValueError("Fock matrix must be provided as a keyword argument.")
+
+  # CALCULATE FOCK DM COMMUTATOR
+  
+  commutator = fock @ dm - dm @ fock
+  
+  # CALCULATE TIME DERIVATIVE OF DM
+  
+  dm_dt = -1.0j * commutator
+
+  return dm_dt
+
+
+def td_hf_simulation(cfg: Cfg):
+  """ Time-Dependent Hartree-Fock Simulation for H2 molecule under a Gaussian laser pulse
+  Args:
+    dt (float): time step in atomic units
+    time_frame (int): number of time steps
+  Returns:
+  """
+  # DEFINE MOLECULE
+  
+  mol = gto.Mole()  # NOTE: Gaussian Type Orbitals
+  mol.verbose = 5
+  mol.atom = cfg.atom # geometry of molecule
+  mol.basis = cfg.basis # basis set
+  mol.build()  # build molecular orbital basis
+
+  # CALCULATE DM0 USING RHF
+  
+  mean_field = scf.RHF(mol)
+  mean_field.verbose = 5
+  mean_field.kernel()  # calculate orbitals using Restricted Hartree-Fock (time independant)
+
+  dm0 = np.diag(
+    mean_field.mo_occ
+  )  # NOTE: Create density matrix (Diagonal) <-- from Orbital Occupancy (1D array)
+
+  # INIT DM
+
+  dm = np.array(dm0, dtype="complex")
+  
+  out_dir = "./out"
+
+  rho0, _ = visualize_density_threejs(
+      mol=mol,
+      C_mo=mean_field.mo_coeff,
+      D_mo=dm0,                 # your MO-basis density matrix
+      out_dir=out_dir,
+      nx=60, ny=60, nz=60,
+      padding=3.0,
+      symmetrize=True,
+      normalize=True,
+      stem="density_initial"
+  )
+  print("Wrote assets to", out_dir)
+
+  n_mo = mean_field.mo_coeff.shape[1]
+
+  # CONVERT ERIs and HCORE AO TO MO BASIS
+  
+  eri_mo = ao2mo.incore.full(mean_field._eri, mean_field.mo_coeff)
+  eri_mo = ao2mo.restore(1, eri_mo, n_mo)  # shape (nmo, nmo, nmo, nmo)
+
+  hcore = mean_field.get_hcore()
+  hcore = np.einsum('ab,ap,bq->pq',hcore,mean_field.mo_coeff,mean_field.mo_coeff,optimize='optimal')
+  
+  # CALCULATE
+
+  # PREPARE OPERATORS FOR OBSERVABLES IN MO BASIS
+  
+  # for observable in cfg.observables:
+  #   match observable.name:
+  #     case "induced_dipole":
+  _dipole_operator_ao = mol.intor("int1e_r")  # (3, nao, nao)
+  _dipole_operator_mo = np.einsum('xab,ap,bq->xpq', _dipole_operator_ao, mean_field.mo_coeff, mean_field.mo_coeff, optimize="optimal")
+  _initial_dipole_value_z = -1.0 * np.einsum("ij,ij->", _dipole_operator_mo[2, :, :], dm0)
+  dipole_operator = DipoleOperator(mo_matrix=_dipole_operator_mo, init_value=_initial_dipole_value_z)
+
+  # DEF TIME ARRAY
+
+  time = np.arange(0.0, cfg.time_frame, cfg.dt)
+
+  observable_values = []
+  
+  
+
+  # TIME LOOP
+  
+  for t in time: # TODO fix dt issue
+    
+    # PROPAGATE DM
+    dm = propagators.runge_kutta_4(
+      t=t, 
+      y=dm, 
+      dt=cfg.dt, 
+      func=dm_differential_eq_from_EOM, 
+      kwargs={
+        "hcore": hcore,
+        "eri_mo": eri_mo,
+        "dipole_operator": dipole_operator,
+        "laser_pulses": cfg.laser_pulses
+      }
+    )
+    fock = update_fock(
+      hcore=hcore, 
+      eri_mo=eri_mo, 
+      dm=dm, 
+      dipole_operator=dipole_operator, 
+      laser_pulses=cfg.laser_pulses, 
+      t=t
+    )
+    
+    if t < 7:
+      out_dir = "./out"
+      # visualize density difference to dm0
+      rho, _ = visualize_density_threejs(
+          mol=mol,
+          C_mo=mean_field.mo_coeff,
+          D_mo=dm - dm0,                 # your MO-basis density matrix
+          out_dir=out_dir,
+          nx=60, ny=60, nz=60,
+          padding=3.0,
+          symmetrize=True,
+          normalize=True,
+          stem=f"density_diff_t{t:.2f}"
+      )
+      print("Wrote assets to", out_dir)
+    
+    for observable in cfg.observables:
+      match observable.name:
+        case "induced_dipole":
+          dipole_z = -1.0 * np.einsum("ij,ij->", dipole_operator.mo_matrix[2, :, :], np.real(dm))
+          induced_dipole_z = (dipole_z - dipole_operator.init_value)
+          # induced_dipole_z_decayed = induced_dipole_z * np.exp(-t / (cfg.time_frame * cfg.dt / 10))  # apply exponential decay to reduce noise in FT
+          induced_dipole_z_decayed = induced_dipole_z * np.exp(-1.0 * 0.04 * t)  # apply exponential decay to reduce noise in FT (lifespan of excited state)
+          observable_values.append((t, induced_dipole_z_decayed))
+    
+    get_field = True # TODO make good data structure for observables (like a class or smth) so its cleaner to calculate and store
+    
+    if get_field:
+      pulses = [cfg.laser_pulses[i].get_laserpulse(t) for i in range(len(cfg.laser_pulses))]
+      observable_values[-1] += tuple(pulses)
+    
+    get_energy = True
+    if get_energy:
+      # energy = np.einsum("ij,ji->", fock, dm).real maybve also work?
+      energy = 0.5 * np.trace(hcore @ dm + fock @ dm) + mean_field.energy_nuc()
+      print('-> Time - %3f - Field - %3f - Dipole - %3f - Energy - %3f' % (t, observable_values[-1][2], observable_values[-1][1], energy))
+
+  # FORUIER TRANSFORM OF DIPOLE SIGNAL TO GET ABSORPTION SPECTRUM
+    
+  nt = len(time)
+    
+  induced_dipoles_w = fft(np.array([val[1] for val in observable_values]))[1:nt//2]
+  field_w = fft(np.array([val[2] for val in observable_values]))[1:nt//2]
+  w = (fftfreq(n=nt))[1:nt//2]*( (2*np.pi) /cfg.dt )  # angular frequency
+  # w = fftfreq(len(time), cfg.dt)
+  
+  # TODO reference to hf
+  
+  ha_to_ev = 27.2114
+  speed_of_light = 137.03599908410834
+  spec = ((4.0 * w * np.pi)/speed_of_light) * np.imag(induced_dipoles_w/field_w)
+  
+  # Plotting data
+  fig, axes = plt.subplots(1, 2, figsize=(10, 4))  # (rows, cols)
+
+  axes[0].plot(time, [val[1] for val in observable_values])
+  axes[0].set_xlabel('time / a.u.')
+  axes[0].set_ylabel('induced dipole / a.u.')
+
+  axes[1].plot(w[:100]*ha_to_ev,spec[:100])
+  axes[1].axvline(18.67125,color='black',linestyle='--',label='LR-TDHF')
+  axes[1].set_xlabel('energy / eV')
+  axes[1].set_ylabel('relative intensity / arb. unit')
+  axes[1].legend()
+
+  plt.tight_layout()
+  plt.show()
+  
+# TEST RUN
+# should be in main.py
+
+my_cfg = Cfg(
+  atom= """
+O  0.0  0.0  0.0
+H  0.0  0.757  0.587
+H  0.0  -0.757  0.587
+""", 
+    basis="6-31g")
+
+td_hf_simulation(cfg=my_cfg)

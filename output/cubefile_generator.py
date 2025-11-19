@@ -17,7 +17,7 @@ class CubefileGenerator:
     # 'density' funtion does not take a grid origin as input parameter 
 
   def write(self, mol, dm):
-    outfile_name = f"{self.outfile}{self.write_counter}.cube"
+    outfile_name = f"output/{self.outfile}{self.write_counter}.cube"
     cubegen.density(mol, outfile_name, dm)
     self.write_counter += 1
 
@@ -28,5 +28,5 @@ class CubefileGenerator:
       "nz": self.nz,
       "timesteps": self.write_counter
       }
-    with open("cubefile_meta.json", "w") as f:
+    with open("output/cubefile_meta.json", "w") as f:
       f.write(json.dumps(metadata, indent=4))

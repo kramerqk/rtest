@@ -8,7 +8,7 @@ let dataArrayPromise;
 // This function reads the 'cubefile_metadata.json' file
 async function readMetadata() {
   try {
-    const response = await fetch("cubefile_meta.json");
+    const response = await fetch("../output/cubefile_meta.json");
     if (!response.ok) throw new Error("Failed to load JSON file with cubefile metadata.");
     const data = await response.json();
     return data;
@@ -42,7 +42,7 @@ dataArrayPromise = new Promise(async (resolve) => {
   // Extraction logic based on the cubefile format
   for (let t = 0; t < timesteps; t++) {
 
-    const numbers = await readCubefile("cubefile" + t + ".cube");
+    const numbers = await readCubefile("../output/cubefile" + t + ".cube");
 
     dataArray[t] = new Array(nx);
     let index = 0;
