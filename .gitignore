@@ -1,4 +1,10 @@
-# Output directories and files
-out/*.json
-out/*.bin
-out/node_modules/
+**/__pycache__
+**/venv
+**/build
+*.egg-info
+package.json
+package-lock.json
+
+# cubefiles
+*.cube
+cubefile_meta.json
