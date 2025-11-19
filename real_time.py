@@ -7,8 +7,9 @@ from pyscf import ao2mo
 from pyscf import dft
 from pyscf.mp.mp2 import get_nocc, get_nmo
 
-einsum = lib.einsum
+from cubefile_generator import CubefileGenerator
 
+einsum = lib.einsum
 
 def get_laserpulse(rt, time):
   pulse = rt.intensity * np.exp(-0.5 * (time - rt.center) ** 2 / rt.standard_dev**2)
@@ -195,10 +196,15 @@ if __name__ == "__main__":
   import matplotlib.pyplot as plt
   from scipy.fft import fft, fftfreq
 
+  cubefile_generator = CubefileGenerator()
+
   mol = gto.Mole()  # NOTE: Gaussian Type Orbitals
   mol.verbose = 5
-  mol.atom = "H 0.0 0.0 0.0; H 0.0 0.0 1.0"
-  mol.basis = "sto-3g"  # basis s
+  #mol.atom = "H 0.0 0.0 0.0; H 0.0 0.0 1.0"
+  mol.atom = "      O 0.00000000,  0.000000,  0.119748;\
+                        H 0.00000000,  0.761561, -0.478993;\
+                        H 0.00000000, -0.761561, -0.478993"
+  mol.basis = "6-31G*"  # basis s
   mol.build()  # build molecular orbital basis
 
   mf = scf.RHF(mol)
@@ -213,7 +219,7 @@ if __name__ == "__main__":
   tdhf = RT(mf=mf)  # initialization of time dependant hatree fock class object
 
   # Puls-Parameter
-  tdhf.intensity = 2e-5
+  tdhf.intensity = 2e-2
   tdhf.standard_dev = 0.2
   tdhf.center = 0.0
 
@@ -235,7 +241,7 @@ if __name__ == "__main__":
   # make dm complex
   dm = np.array(dm0, dtype="complex")
   dt = 0.01  # time step
-  tf = 500  # time frame
+  tf = 150  # time frame
 
   # time array
   time = np.arange(0.0, tf, dt)
@@ -248,19 +254,37 @@ if __name__ == "__main__":
     "ij,ij->", dipole[2, :, :], dm
   )  # Einstein Summationskonvention, ij,ji sind Subscripts (komma-separiert),
 
+  dm0_ao = tdhf.mo_coeff @ dm0 @ tdhf.mo_coeff.T.conj()
   counter = 0
+  output_counter = 0
   for t in time:
     dm = step(tdhf.function, t, dm, dt)  # density matrix propagation using derivative
     iso = tdhf.induced_dipole_iso(dm=np.real(dm))
     f = tdhf.get_laserpulse(time=t)
     ind_dip = (iso - init) * np.exp(-1.0 * 0.04 * t)
     value.append(ind_dip)
+    """
+    if (f == 0):
+      f = 10e-100
+      """
+    print(f)
     field.append(f)
-    if counter % 1 == 0:
+    # calculate density difference for visualisation
+    if counter % 1000 == 0:
+      dm_ao = tdhf.mo_coeff @ dm @ tdhf.mo_coeff.T.conj()
+      # calculate density difference for visualisation
+      dm_diff = (dm_ao - dm0_ao) * 50
       fock = tdhf.construc_fockmatrix(dm=dm, t=t)
       ener = 0.5 * np.trace(tdhf.eris.hcore @ dm + fock @ dm) + mf.energy_nuc()
       print("-> Time - %3f - Field - %3f - Dipole - %3f - Energy - %3f" % (t, f, ind_dip, ener))
+
+      # write cubefile
+      cubefile_generator.write(mol, dm_diff)
+      output_counter += 1
+      #if (output_counter > 50): break
     counter += 1
+
+  cubefile_generator.write_metadata()
 
   n = len(time)
   # Fourier Transform

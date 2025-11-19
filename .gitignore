@@ -1,0 +1,10 @@
+**/__pycache__
+**/venv
+**/build
+*.egg-info
+package.json
+package-lock.json
+
+# cubefiles
+*.cube
+cubefile_meta.json
