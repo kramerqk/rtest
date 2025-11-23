@@ -173,7 +173,7 @@ animate();
 // Copy from the 'animate_snippet.js' file:
 let numOfFrames = timesteps; // Equals number of cubefiles
 let sleepTime = 1000;        // In milliseconds
-let cutoff = 0.1;            // Cutoff value used for skipping small
+let cutoff = 0.00001;        // Cutoff value used for skipping small
                              // absolute density differences
 
 function sleep(ms) {

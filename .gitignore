@@ -4,6 +4,7 @@
 *.egg-info
 package.json
 package-lock.json
+*.swp
 
 # cubefiles
 *.cube

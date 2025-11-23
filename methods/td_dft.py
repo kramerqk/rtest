@@ -16,6 +16,7 @@ from pyscf import gto, scf, dft, tddft
 
 import matplotlib.pyplot as plt
 
+from output.cubefile_generator import CubefileGenerator
 
 
 class Operator:
@@ -180,6 +181,9 @@ def td_dft_simulation(settings: Settings):
   #calculate initial density in AO basis
   dm0_ao = mean_field.mo_coeff @ dm0 @ mean_field.mo_coeff.T.conj()
 
+  # Initialize CubefileGenerator
+  cubefile_generator = CubefileGenerator()
+
   for t in time:
     # Propagate density matrix using RK4
     # pass AO dipole operator to the derivative/fock builder so the perturbation
@@ -196,15 +200,12 @@ def td_dft_simulation(settings: Settings):
     dm_ao_diff = (dm_ao - dm0_ao)*50
     #save cube diff
     if frame % 50 == 0:
-        filename = f"density_frames/density_t{frame:05d}.cube"
-        print(f"Writing cube file: {filename}")
-        from pyscf.tools import cubegen
-        cubegen.density(mean_field.mol, filename, dm_ao)
-        cubegen.density(mean_field.mol, f"density_frames/diff_t{frame:05d}.cube", dm_ao_diff)
+        cubefile_generator.write(mol, dm_ao_diff)
     frame += 1  
     counter += 1
+
+  cubefile_generator.write_metadata()
   return time, dipoles, fields
-  
 
 # Example usage
 settings = Settings(dt=0.01, time_frame=5)  # kleine Testzeit
