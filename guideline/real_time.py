@@ -11,6 +11,7 @@ from output.cubefile_generator import CubefileGenerator
 
 einsum = lib.einsum
 
+
 def get_laserpulse(rt, time):
   pulse = rt.intensity * np.exp(-0.5 * (time - rt.center) ** 2 / rt.standard_dev**2)
   return pulse
@@ -200,7 +201,7 @@ if __name__ == "__main__":
 
   mol = gto.Mole()  # NOTE: Gaussian Type Orbitals
   mol.verbose = 5
-  #mol.atom = "H 0.0 0.0 0.0; H 0.0 0.0 1.0"
+  # mol.atom = "H 0.0 0.0 0.0; H 0.0 0.0 1.0"
   mol.atom = "      O 0.00000000,  0.000000,  0.119748;\
                         H 0.00000000,  0.761561, -0.478993;\
                         H 0.00000000, -0.761561, -0.478993"
@@ -255,7 +256,7 @@ if __name__ == "__main__":
   )  # Einstein Summationskonvention, ij,ji sind Subscripts (komma-separiert),
 
   dm0_ao = tdhf.mo_coeff @ dm0 @ tdhf.mo_coeff.T.conj()
-  
+
   counter = 0
   output_counter = 0
   for t in time:
@@ -282,7 +283,7 @@ if __name__ == "__main__":
       # write cubefile
       cubefile_generator.write(mol, dm_diff)
       output_counter += 1
-      #if (output_counter > 50): break
+      # if (output_counter > 50): break
     counter += 1
 
   cubefile_generator.write_metadata()
