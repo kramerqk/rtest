@@ -1,13 +1,16 @@
-from typing import Literal, Optional, List
+from typing import Literal, List
 import numpy as np
 
 
 class Observable:
-  def __init__(self, timesteps_between_calculations: int, name: Literal["induced_dipole", "energy"]):
+  def __init__(
+    self, timesteps_between_calculations: int, name: Literal["induced_dipole", "energy"]
+  ):
     if name not in ("induced_dipole", "energy"):
-        raise ValueError("name must be 'induced_dipole' or 'energy'")
+      raise ValueError("name must be 'induced_dipole' or 'energy'")
     self.name = name
     self.timesteps_between_calculations = timesteps_between_calculations
+
 
 class Pulse:
   def __init__(self, intensity=2e-5, standard_dev=0.2, center=0.0, timing=0.0):
@@ -15,19 +18,23 @@ class Pulse:
     self.standard_dev = standard_dev
     self.center = center
     self.timing = timing
+
   def get_laserpulse(self, time):
     pulse = self.intensity * np.exp(-0.5 * (time - self.center) ** 2 / self.standard_dev**2)
     return pulse
 
+
 DEFAULT_PULSE = Pulse()
 
+
 class Cfg:
-  def __init__(self, 
-      dt=0.01, 
-      time_frame=500, 
-      laser_pulses: List[Pulse]=[DEFAULT_PULSE],
-      observables: List[Observable] = [Observable(name="dipole", timesteps_between_calculations=1)]
-    ):
+  def __init__(
+    self,
+    dt=0.01,
+    time_frame=500,
+    laser_pulses: List[Pulse] = [DEFAULT_PULSE],
+    observables: List[Observable] = [Observable(name="dipole", timesteps_between_calculations=1)],
+  ):
     self.dt = dt
     self.time_frame = time_frame
     self.laser_pulses = laser_pulses

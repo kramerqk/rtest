@@ -5,6 +5,7 @@
 package.json
 package-lock.json
 *.swp
+.DS_STORE
 
 # cubefiles
 *.cube
