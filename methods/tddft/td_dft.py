@@ -1,19 +1,17 @@
 #!/usr/bin/env python
 import numpy as np
 
+
 from pyscf import ao2mo
 from pyscf import dft
-
 from pyscf import gto
-import matplotlib.pyplot as plt
 
-# DFT MODULES
-
-
+from modules import propagators
 from output.cubefile_generator import CubefileGenerator
 
 
 class Operator:
+  """Base operator class for storing operator matrices in AO and MO basis"""
   def __init__(self, mo_matrix=None, ao_matrix=None):
     if mo_matrix is None and ao_matrix is None:
       raise ValueError("Either mo_matrix or ao_matrix must be provided.")
@@ -21,217 +19,201 @@ class Operator:
     self.ao_matrix = ao_matrix
 
 
-class Pulse:
-  def __init__(self, intensity=2e-5, standard_dev=0.2, center=0.0, timing=0.0):
-    self.intensity = intensity
-    self.standard_dev = standard_dev
-    self.center = center
-    self.timing = timing
-
-  def get_laserpulse(self, time):
-    pulse = self.intensity * np.exp(-0.5 * (time - self.center) ** 2 / self.standard_dev**2)
-    return pulse
+class DipoleOperator(Operator):
+  """Dipole operator that also stores initial value for calculating induced dipole"""
+  def __init__(self, mo_matrix=None, ao_matrix=None, init_value=None):
+    super().__init__(mo_matrix=mo_matrix, ao_matrix=ao_matrix)
+    self.init_value = init_value
 
 
-DEFAULT_PULSE = Pulse()
-
-
-class ObservableSettings:
-  def __init__(self, time_between_calculations: Operator, name: str):
-    self.time_between_calculations = time_between_calculations
-    self.name = name
-
-
-class Settings:
-  def __init__(
-    self, dt=0.01, time_frame=500, laser_pulses: list[Pulse] = [DEFAULT_PULSE], observables=[]
-  ):
-    self.dt = dt
-    self.time_frame = time_frame
-    self.laser_pulses = laser_pulses
-    self.observables = observables
-
-
-def build_fock_dft(dm_mo, t, mean_field, dipole_operator_ao, pulse):
+def build_fock_dft(dm_mo, t, mean_field, dipole_operator, laser_pulses):
   """Build Fock matrix for DFT with time-dependent perturbation
+  
   Args:
-    dm: Density matrix
-    t: time
+    dm_mo: Density matrix in MO basis
+    t: current time
+    mean_field: PySCF RKS mean field object
+    dipole_operator: DipoleOperator object with AO basis dipole operator
+    laser_pulses: List of Pulse objects
+    
   Returns:
-    fock: Fock matrix
+    F_mo: Fock matrix in MO basis
   """
-  # convert density matrix (MO basis) to AO basis
+  # Convert density matrix (MO basis) to AO basis
   C = mean_field.mo_coeff
   dm_ao = C @ dm_mo @ C.T.conj()
 
   # Kohn-Sham Fock matrix construction in AO basis: Hcore + Coulomb + XC
-  # pass a real-valued AO density to get_veff (numerical integrator expects real density)
-  # Debug: ensure types/shapes are correct before calling PySCF internals
-  try:
-    _dbg = dict(
-      mean_field_type=type(mean_field),
-      dm_ao_type=type(dm_ao),
-      dm_ao_shape=getattr(dm_ao, "shape", None),
-    )
-  except Exception:
-    _dbg = {"mean_field_type": str(type(mean_field)), "dm_ao_type": str(type(dm_ao))}
-  # call get_veff and report a richer error if it fails
-  # pass density as keyword to avoid it being interpreted as `mol`
   vxc = mean_field.get_veff(dm=dm_ao.real)
-
   F_ao = mean_field.get_hcore() + vxc
 
-  # Add perturbation from laser pulse in AO basis (use AO dipole operator)
-  F_ao += -pulse.get_laserpulse(t) * dipole_operator_ao[2]
+  # Calculate total laser field intensity at time t along each axis
+  total_laser_E_x = 0.0
+  total_laser_E_y = 0.0
+  total_laser_E_z = 0.0
+  
+  for pulse in laser_pulses:
+    field_value = pulse.get_laserpulse(t)
+    if pulse.axis == "x":
+      total_laser_E_x += field_value
+    elif pulse.axis == "y":
+      total_laser_E_y += field_value
+    elif pulse.axis == "z":
+      total_laser_E_z += field_value
 
-  # Transform Fock back to MO basis so the propagation (which works in MO basis)
-  # is consistent: F_mo = C^H * F_ao * C
+  # Add perturbation from laser pulse in AO basis
+  F_ao += -total_laser_E_x * dipole_operator.ao_matrix[0]
+  F_ao += -total_laser_E_y * dipole_operator.ao_matrix[1]
+  F_ao += -total_laser_E_z * dipole_operator.ao_matrix[2]
+
+  # Transform Fock back to MO basis: F_mo = C^H * F_ao * C
   F_mo = C.T.conj() @ F_ao @ C
   return F_mo
 
 
-def dm_time_derivative(dm, t, mean_field, dipole_operator_ao, pulse):
-  """Time derivative of density matrix
+def dm_time_derivative(t, dm, **kwargs):
+  """Time derivative of density matrix (equation of motion)
+  
   Args:
-      dm: Density matrix
-      t: time
+    t: current time
+    dm: current density matrix
+    **kwargs: keyword arguments containing:
+      - mean_field: PySCF RKS object
+      - dipole_operator: DipoleOperator object
+      - laser_pulses: List of Pulse objects
+      
   Returns:
-      d_dm_dt: Time derivative of density matrix
+    d_dm_dt: Time derivative of density matrix
   """
-  fock = build_fock_dft(dm, t, mean_field, dipole_operator_ao, pulse)
-  commutator = -1.0j * (fock @ dm - dm @ fock)
-  return commutator
+  mean_field = kwargs.get("mean_field")
+  dipole_operator = kwargs.get("dipole_operator")
+  laser_pulses = kwargs.get("laser_pulses")
+  
+  if any(x is None for x in [mean_field, dipole_operator, laser_pulses]):
+    raise ValueError("mean_field, dipole_operator, and laser_pulses must be provided as kwargs")
+
+  fock = build_fock_dft(dm, t, mean_field, dipole_operator, laser_pulses)
+  commutator = fock @ dm - dm @ fock
+  d_dm_dt = -1.0j * commutator
+  
+  return d_dm_dt
 
 
-def rk4_step(func, t, y, dt, *args):
-  """Perform a single RK4 step for density matrix propagation
+def td_dft_simulation(input_config):
+  """Time-Dependent DFT Simulation
+  
   Args:
-      t: current time
-      dt: time step
-      y: current density matrix
-      func: function to compute time derivative
-      args: additional arguments for func
+    input_config (InputConfig): Configuration object from input.yaml
+    
   Returns:
-      dm_next: Density matrix at next time step
+    dict: Dictionary with keys 'induced_dipole', 'energy', 'field', etc.
+          containing time-series data
   """
-  k1 = func(y, t, *args)
-  k2 = func(y + 0.5 * dt * k1, t + 0.5 * dt, *args)
-  k3 = func(y + 0.5 * dt * k2, t + 0.5 * dt, *args)
-  k4 = func(y + dt * k3, t + dt, *args)
-  dm_next = y + dt * (k1 + 2 * k2 + 2 * k3 + k4) / 6.0
-  return dm_next
+  # Build molecule from input config
+  mol = gto.Mole()
+  mol.verbose = input_config.verbosity
+  mol.atom = input_config.molecule
+  mol.basis = input_config.basis
+  mol.build()
 
-
-def td_dft_simulation(settings: Settings):
-  """Time-Dependent DFT Simulation for H2 molecule under a Gaussian laser pulse
-  Args:
-    settings (Settings): simulation settings
-  Returns:
-  """
-  # DEFINE MOLECULE
-
-  mol = gto.Mole()  # NOTE: Gaussian Type Orbitals
-  mol.verbose = 5
-  mol.atom = "H 0.0 0.0 0.0; H 0.0 0.0 1.0"
-  mol.basis = "sto-3g"  # basis s
-  mol.build()  # build molecular orbital basis
-
-  # CALCULATE INIT DM USING RKS (Restricted Kohn-Sham)
-
+  # Initialize mean field (RKS - Restricted Kohn-Sham)
   mean_field = dft.RKS(mol)
-  mean_field.xc = "lda,vwn"  # Local Density Approximation with Vosko-Wilk-Nusair correlation
-  mean_field.verbose = 5
-  mean_field.kernel()  # calculate orbitals using Kohn-Sham (time independant)
+  mean_field.xc = "lda,vwn"  # Local Density Approximation
+  mean_field.verbose = input_config.verbosity
+  mean_field.kernel()
 
-  # Create initial density matrix in MO basis
-  dm0 = np.diag(
-    mean_field.mo_occ
-  )  # NOTE: Create density matrix (Diagonal) <-- from Orbital Occupancy (1D array)
-
+  # Create initial density matrix in MO basis from orbital occupancy
+  dm0 = np.diag(mean_field.mo_occ)
   n_mo = mean_field.mo_coeff.shape[1]
 
-  # CONVERT ERIs AO TO MO BASIS
-
+  # Convert electron repulsion integrals (ERIs) to MO basis
   eri_mo = ao2mo.incore.full(mean_field._eri, mean_field.mo_coeff)
-  eri_mo = ao2mo.restore(1, eri_mo, n_mo)  # shape (nmo, nmo, nmo, nmo)
+  eri_mo = ao2mo.restore(1, eri_mo, n_mo)
 
-  # CONVERT DIPOLE OPERATOR AO TO MO BASIS
-
-  dipole_operator_ao = mol.intor("int1e_r")  # (3, nao, nao)
-  dip_operator_mo = np.einsum(
+  # Prepare dipole operator in both AO and MO basis
+  dipole_operator_ao = mol.intor("int1e_r")  # Shape: (3, nao, nao)
+  dipole_operator_mo = np.einsum(
     "xab,ap,bq->xpq",
     dipole_operator_ao,
     mean_field.mo_coeff,
     mean_field.mo_coeff,
     optimize="optimal",
   )
+  
+  # Calculate initial dipole value along z-axis
+  init_dipole_z = -1.0 * np.einsum("ij,ij->", dipole_operator_mo[2, :, :], dm0)
+  dipole_operator = DipoleOperator(
+    mo_matrix=dipole_operator_mo,
+    ao_matrix=dipole_operator_ao,
+    init_value=init_dipole_z
+  )
 
-  # MAKE DM COMPLEX
-
+  # Initialize density matrix as complex
   dm = np.array(dm0, dtype="complex")
 
-  # DEF TIME ARRAY
+  # Create time array
+  time = np.arange(0.0, input_config.timeframe, input_config.dt)
 
-  time = np.arange(0.0, settings.time_frame, settings.dt)
+  # Initialize output storage
+  results = {
+    "induced_dipole": [],
+    "energy": [],
+    "field": [],
+    "time": time,
+  }
 
-  # DEF INDUCED DIPOLE MOMENT
-  dipole = dip_operator_mo.copy()
-  init_dipole = -1.0 * np.einsum("ij,ij->", dipole[2, :, :], dm)
+  # Initialize cubefile generator if saving
+  if input_config.save:
+    cubefile_gen = input_config.cubefile_generator
+    dm0_ao = mean_field.mo_coeff @ dm0 @ mean_field.mo_coeff.T.conj()
+  else:
+    cubefile_gen = None
+    dm0_ao = None
 
-  dipoles = []
-  fields = []
-  counter = 0
-  dt = settings.dt
+  frame_counter = 0
 
-  # counting frames for cube files
-  frame = 0
-  # calculate initial density in AO basis
-  dm0_ao = mean_field.mo_coeff @ dm0 @ mean_field.mo_coeff.T.conj()
-
-  # Initialize CubefileGenerator
-  cubefile_generator = CubefileGenerator()
-
+  # Main time propagation loop
   for t in time:
     # Propagate density matrix using RK4
-    # pass AO dipole operator to the derivative/fock builder so the perturbation
-    # is added in AO basis and the returned Fock is transformed to MO basis
-    dm = rk4_step(
-      dm_time_derivative, t, dm, dt, mean_field, dipole_operator_ao, settings.laser_pulses[0]
+    dm = propagators.runge_kutta_4(
+      t=t,
+      y=dm,
+      dt=input_config.dt,
+      func=dm_time_derivative,
+      kwargs={
+        "mean_field": mean_field,
+        "dipole_operator": dipole_operator,
+        "laser_pulses": input_config.pulses,
+      },
     )
 
-    # Calculate induced dipole moment
-    induced_dipole = -1.0 * np.einsum("ij,ij->", dip_operator_mo[2], dm)
-    dipoles.append(induced_dipole.real - init_dipole.real)
-    fields.append(settings.laser_pulses[0].get_laserpulse(t))
-    # Convert density matrix to AO basis
+    # Calculate induced dipole moment along z-axis
+    dipole_z = -1.0 * np.einsum("ij,ij->", dipole_operator.mo_matrix[2, :, :], dm.real)
+    induced_dipole_z = dipole_z - dipole_operator.init_value
+    results["induced_dipole"].append(induced_dipole_z)
+
+    # Calculate total laser field at this time
+    total_field = sum(pulse.get_laserpulse(t) for pulse in input_config.pulses)
+    results["field"].append(total_field)
+
+    # Calculate energy
+    # Energy = 0.5 * Tr(H_core * D + F * D) + E_nuc
+    # For DFT: need to reconstruct from MO basis
     dm_ao = mean_field.mo_coeff @ dm @ mean_field.mo_coeff.T.conj()
-    # Save cube file every N time steps (otherwise it's too many files)
-    dm_ao_diff = (dm_ao - dm0_ao) * 50
-    # save cube diff
-    if frame % 50 == 0:
-      cubefile_generator.write(mol, dm_ao_diff)
-    frame += 1
-    counter += 1
+    hcore_ao = mean_field.get_hcore()
+    vxc_ao = mean_field.get_veff(dm=dm_ao.real)
+    energy = 0.5 * np.trace(hcore_ao @ dm_ao + (hcore_ao + vxc_ao) @ dm_ao).real + mean_field.energy_nuc()
+    results["energy"].append(energy)
 
-  cubefile_generator.write_metadata()
-  return time, dipoles, fields
+    # Save cubefile if requested
+    if input_config.save and frame_counter % input_config.frames_interval == 0:
+      dm_ao_diff = (dm_ao - dm0_ao) * input_config.density_cutoff
+      cubefile_gen.write(mol, dm_ao_diff)
 
+    frame_counter += 1
 
-# Example usage
-settings = Settings(dt=0.01, time_frame=5)  # kleine Testzeit
-time, dipoles, fields = td_dft_simulation(settings)
+  # Write cubefile metadata
+  if input_config.save:
+    cubefile_gen.write_metadata()
 
-# Plot results
-plt.figure(figsize=(10, 5))
-plt.subplot(2, 1, 1)
-plt.plot(time, dipoles, label="Induced Dipole Moment")
-plt.xlabel("Time (a.u.)")
-plt.ylabel("Dipole Moment (a.u.)")
-plt.legend()
-plt.subplot(2, 1, 2)
-plt.plot(time, fields, label="Laser Field", color="orange")
-plt.xlabel("Time (a.u.)")
-plt.ylabel("Field Intensity (a.u.)")
-plt.legend()
-plt.tight_layout()
-plt.show()
+  return results
