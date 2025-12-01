@@ -1,6 +1,8 @@
 #!/usr/bin/env python
 import numpy as np
 
+import matplotlib.pyplot as plt
+from scipy.fft import fft, fftfreq
 
 from pyscf import ao2mo
 from pyscf import dft
@@ -216,4 +218,65 @@ def td_dft_simulation(input_config):
   if input_config.save:
     cubefile_gen.write_metadata()
 
+  #debug using plot:
+  plot_dft_results(results, input_config)
+
   return results
+
+
+def plot_dft_results(results, input_config):
+  """Plot TD-DFT results similar to the TD-HF plotting routine.
+
+  Produces a two-panel figure: time-domain induced dipole and an approximate
+  absorption-like spectrum computed from the Fourier transform of the induced
+  dipole divided by the field (same approach as in `td_hf.py`).
+
+  Args:
+    results (dict): output from `td_dft_simulation` with keys `time`,
+      `induced_dipole`, and `field`.
+    input_config: configuration object with `dt` attribute (time step).
+
+  Returns:
+    (fig, axes): matplotlib figure and axes objects.
+  """
+  time = np.asarray(results.get("time"))
+  dipoles = np.asarray(results.get("induced_dipole"))
+  fields = np.asarray(results.get("field"))
+
+  if time.size == 0 or dipoles.size == 0:
+    raise ValueError("Results must contain non-empty 'time' and 'induced_dipole' arrays")
+
+  dt = float(getattr(input_config, "dt", 1.0))
+  nt = len(time)
+
+  # Fourier transform (skip the zero-frequency term)
+  induced_w = fft(dipoles)[1 : nt // 2]
+  field_w = fft(fields)[1 : nt // 2]
+  # frequency in angular units
+  w = fftfreq(n=nt, d=dt)[1 : nt // 2] * (2.0 * np.pi)
+
+  # Convert and compute spectrum (same convention as td_hf)
+  ha_to_ev = 27.2114
+  speed_of_light = 137.03599908410834
+  # protect division by zero in field spectrum
+  with np.errstate(divide="ignore", invalid="ignore"):
+    spec = ((4.0 * w * np.pi) / speed_of_light) * np.imag(induced_w / field_w)
+
+  fig, axes = plt.subplots(2, 1, figsize=(10, 6))
+  axes[0].plot(time, dipoles)
+  axes[0].set_xlabel("time / a.u.")
+  axes[0].set_ylabel("induced dipole / a.u.")
+  axes[0].set_title("TD-DFT: Induced dipole (z)")
+
+  # Plot first portion of spectrum to avoid noisy high-frequency tail
+  max_idx = min(100, len(w))
+  if max_idx > 0:
+    axes[1].plot(w[:max_idx] * ha_to_ev, spec[:max_idx])
+  axes[1].set_xlabel("energy / eV")
+  axes[1].set_ylabel("relative intensity / arb. unit")
+  axes[1].set_title("Approx. absorption (Fourier transform)")
+
+  plt.tight_layout()
+  plt.show()
+
+  return fig, axes
