@@ -1,4 +1,5 @@
 #!/usr/bin/env python
+from typing import List
 import numpy as np
 
 from pyscf import ao2mo
@@ -55,7 +56,33 @@ class DipoleOperator(Operator):
     self.init_value = init_value
 
 
-def update_fock(hcore, eri_mo, dm, dipole_operator, laser_pulses, t):
+def update_fock(
+  hcore: np.ndarray, 
+  eri_mo: np.ndarray, 
+  dm: np.ndarray, 
+  dipole_operator: DipoleOperator, 
+  laser_pulses: List[Pulse], 
+  t: float
+  ) -> np.ndarray:
+  """
+  Docstring for update_fock
+  
+  :param hcore: Matrix containing hcore integrals in MO basis: hcore[p,q] = <p|H^elec|q>
+  :type hcore: np.ndarray
+  :param eri_mo: 4d Matrix containing electron repulsion integrals in MO basis: eri_mo[p,q,r,s] = (pq|rs)
+  :type eri_mo: np.ndarray
+  :param dm: Density matrix in MO basis: dm[p,q] = <p|rho|q>
+  :type dm: np.ndarray
+  :param dipole_operator: Dipole operator in MO basis: dipole_operator[x/y/z,p,q] = <p|mu_{x/y/z}|q>
+  :type dipole_operator: DipoleOperator
+  :param laser_pulses: List of laser pulses: each pulse defines an intensity along an axis at time t
+  :type laser_pulses: List[Pulse]
+  :param t: Time t at which to evaluate the Fock matrix
+  :type t: float
+  :return: Updated Fock matrix: F[p,q] = <p|F|q>
+  :rtype: np.ndarray
+  """
+  
   # CALCULATE FOCK FROM CURRENT (at time t) DM
 
   # add hcore (depends on basis functions only)
@@ -230,7 +257,7 @@ def td_hf_simulation(ic : InputConfig):
 
   # TIME LOOP
 
-  for t in time:  # TODO fix dt issue
+  for t_idx, t in enumerate(time):  # TODO fix dt issue
     # PROPAGATE DM
     dm = propagators.runge_kutta_4(
       t=t,
@@ -275,6 +302,9 @@ def td_hf_simulation(ic : InputConfig):
     for observable in ic.observables:
       match observable.observable_type:
         case "induced_dipole":
+          if observable.calculation_interval is not None:
+            if (t_idx % observable.calculation_interval) != 0:
+              continue  # skip calculation if not at the right interval
           dipole_z = -1.0 * np.einsum("ij,ij->", dipole_operator.mo_matrix[2, :, :], np.real(dm))
           induced_dipole_z = dipole_z - dipole_operator.init_value
           # induced_dipole_z_decayed = induced_dipole_z * np.exp(-t / (cfg.time_frame * cfg.dt / 10))  # apply exponential decay to reduce noise in FT

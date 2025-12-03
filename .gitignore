@@ -13,3 +13,6 @@ cubefile_meta.json
 
 #ignore input.yaml
 input.yaml
+
+# ignore venv
+.venv/

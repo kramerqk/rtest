@@ -9,11 +9,22 @@ from output.cubefile_generator import CubefileGenerator
 
 
 class InputConfig:
-  def __init__(self):
-    with open("input.yaml", "r") as f:
-      ic = yaml.safe_load(f)
+  def __init__(self, yaml_path = "input.yaml", do_input_validation = True):
+    self.yaml_path = yaml_path
+    self.do_input_validation = do_input_validation
+    
+  def load(self):
+    # Load from input.yaml, if not exists fall back to input.template.yaml
+    try:
+      with open("input.yaml", "r") as f:
+        ic = yaml.safe_load(f)
+    except FileNotFoundError:
+      with open("input.template.yaml", "r") as f:
+        ic = yaml.safe_load(f)
 
     # TODO: input validation
+    if self.do_input_validation:
+      self.input_validation()
 
     # Simulation options
     self.simulation_method = ic["simulation"]["method"]
@@ -67,3 +78,7 @@ class InputConfig:
       self.density_cutoff = ic["cubefile"]["cutoff"]
       filename = ic["cubefile"].get("filename", "density")  # default filename
       self.cubefile_generator = CubefileGenerator(filename)
+  
+  def input_validation(self):
+    # TODO: implement input validation
+    pass

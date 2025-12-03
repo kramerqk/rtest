@@ -1,0 +1,78 @@
+  # DEV NOTE: Please do not change <input.template.yaml> directly when testing new features.
+  # Instead, create an <input.yaml> file and make changes there.
+  # Only change <input.template.yaml> when you want to update the default template to show
+  # how new features should be utilized.
+
+    #############################################################################################
+  ##                                                                                           ##
+  ##  IF AN <input.yaml> FILE EXISTS, THAT FILE WILL TAKE PRECEDENCE OVER <input.template.yaml>   ##
+  ##                                                                                           ##
+    #############################################################################################
+
+
+  # -- Demonstrative <input.yaml> template including explanations -- #
+
+  ###################################
+  # OPTIONS FOR RUNNING THE PROGRAM #
+  ###################################
+
+  # SIMULATION OPTIONS
+  simulation:
+    method: "hf"      # 'hf' -> hartree-fock or 'dft' -> density functional theory
+    verbosity: 0      # 0 to 5
+
+  # SYSTEM DEFINITION
+  system:
+    # Either reference_molecule or molecule must be provided. Both cannot be provided simultaneously.
+    reference_molecule: "H2"  # 'H2O', 'H2', ...
+                              # Abbreviation is mapped to default starting coordinates 
+                              # as defined in config/reference_molecules.yaml
+    molecule: None      # Molecule starting coordinates as per PySCF convention
+    basis: "sto-3g"      # PySCF convention, f.e. sto-3g, 6-31g, cc-pvdz, ...
+
+  # TIME OPTIONS
+  time:
+    dt: 0.01    # Fixed time step for simulation
+    timeframe: 500 # Total simulation time
+
+  # LASER OPTIONS
+  laser:
+    # multiple Gaussian laser pulses can be defined
+    # Pulse Parameters:
+    #   intensity: Peak intensity of the laser pulse
+    #   center: Center in time of the laser pulse
+    #   standard_deviation: Standard deviation of the pulse
+    #   timing: Timing of the pulse center
+    #   axis: Polarization axis of the laser pulse
+    pulse_1:
+      intensity: 2e-5
+      center: 0
+      standard_deviation: 0.2
+      timing: 0
+      axis: "z"
+
+  # OBSERVABLES
+  observables:
+    observable_1: # you can name your observables as you like
+      type: "induced_dipole"    # 'induced_dipole', 'magnetic_moment'
+      calculation_interval: 1  # interval (in time steps) where the observable is to be calculated and saved
+
+  # EQUATION OF MOTION
+  # Currently Not Working
+  # Equation of motion used to calculate the derivative of the density matrix, which is then propagated in time
+  # accordingly, using the chosen propagation method
+  # equation_of_motions: "von_neumann"
+
+  # PROPAGATION OPTIONS
+  propagation:
+    # Propagation method used to propagate the density matrix in time based on EOM
+    method: "rk4"      # 'rk4', 'heun', 'magnus_carlsen', 'explicit_midpoint', 'forward_euler', 'custom_<name>'
+
+  # CUBEFILE OPTIONS
+  cubefile:
+    save: 1        # '0' -> no or '1' -> yes
+    frames_interval: 50     # save cubefile every n steps
+    cutoff: 0.001      # cutoff for the density difference
+    filename: "density_diff"    # base filename for cubefiles
+
+
