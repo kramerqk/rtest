@@ -5,11 +5,12 @@ import yaml
 from methods.pulse import Pulse
 from methods.observable import Observable
 from output.cubefile_generator import CubefileGenerator
+# from config.reference_molecules import reference_molecules
 
 
 class InputConfig:
   def __init__(self):
-    with open("../input.yaml", "r") as f:
+    with open("input.yaml", "r") as f:
       ic = yaml.safe_load(f)
 
     # TODO: input validation
@@ -20,9 +21,13 @@ class InputConfig:
 
     # System definition
     # Check if refernce molecule is given
-    ref_molecule = ic["system"]["reference_molecule"]
+    ref_molecule = ic["system"].get("reference_molecule", "")
     if len(ref_molecule) > 0:
-      self.molecule = reference_molecules["ref_molecule"]
+      # get the reference molecule string from "config/reference_molecules.yaml"
+      self.molecule = yaml.safe_load(open("config/reference_molecules.yaml", "r"))[ref_molecule]
+      print(f"\"{self.molecule}\" loaded as reference molecule.")
+      exit()
+      pass  # TODO: implement reference molecules
     else:
       self.molecule = ic["system"]["molecule"]
     self.basis = ic["system"]["basis"]
@@ -33,19 +38,21 @@ class InputConfig:
 
     # Laser options
     self.pulses = []
-    for pulse in ic["laser"]:
+    for pulse_key in ic["laser"]:
+      pulse = ic["laser"][pulse_key]
       pulse_i = Pulse(
-        pulse["intensity"],
-        pulse["standard_deviation"],
-        pulse["center"],
-        pulse["timing"],
-        pulse["axis"],
+        intensity=float(pulse["intensity"]),  # Ensure it's a float
+        standard_dev=float(pulse["standard_deviation"]),
+        center=float(pulse["center"]),
+        timing=float(pulse["timing"]),
+        axis=pulse["axis"],
       )
       self.pulses.append(pulse_i)
 
     # Observables
     self.observables = []
-    for observable in ic["observables"]:
+    for obs_key in ic["observables"]:
+      observable = ic["observables"][obs_key]  # Get the actual observable dict
       observable_i = Observable(observable["calculation_interval"], observable["type"])
       self.observables.append(observable_i)
 
@@ -60,4 +67,5 @@ class InputConfig:
     if self.save:
       self.frames_interval = ic["cubefile"]["frames_interval"]
       self.density_cutoff = ic["cubefile"]["cutoff"]
-      self.cubefile_generator = CubefileGenerator(ic["cubefile"]["filename"])
+      filename = ic["cubefile"].get("filename", "density")  # default filename
+      self.cubefile_generator = CubefileGenerator(filename)

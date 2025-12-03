@@ -10,3 +10,6 @@ package-lock.json
 # cubefiles
 *.cube
 cubefile_meta.json
+
+#ignore input.yaml
+input.yaml
