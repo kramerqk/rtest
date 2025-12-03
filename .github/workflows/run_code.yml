@@ -15,5 +15,6 @@ jobs:
           pip install --prefer-binary pyscf
           pip install pyyaml
           pip install matplotlib
+          pip install pydantic
       - name: Run main.py
         run: python main.py
