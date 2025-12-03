@@ -23,21 +23,3 @@ class Pulse:
 
 
 DEFAULT_PULSE = Pulse()
-
-
-class Cfg:
-  def __init__(
-    self,
-    dt=0.01,
-    time_frame=500,
-    laser_pulses: List[Pulse] = [DEFAULT_PULSE],
-    observables: List[Observable] = [Observable(name="induced_dipole", dt_between_calculations=1)],
-    atom="H 0.0 0.0 0.0; H 0.0 0.0 1.0",  # geometry of H2 molecule
-    basis="sto-3g",  # basis set
-  ):
-    self.dt = dt
-    self.time_frame = time_frame
-    self.laser_pulses = laser_pulses
-    self.observables = observables
-    self.atom = atom
-    self.basis = basis

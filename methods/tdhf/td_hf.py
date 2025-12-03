@@ -14,8 +14,11 @@ import sys
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 from modules import propagators  # import the module
-from settings import Cfg
-from visualization.threejs_dm import visualize_density_threejs
+#from settings import Cfg
+#from visualization.threejs_dm import visualize_density_threejs
+from methods.input_config import InputConfig
+from methods.pulse import Pulse
+from methods.observable import Observable
 
 # from TDHF_Proto.modules import propagators
 # from TDHF_Proto.methods.tdhf import tdhf_config
@@ -73,11 +76,20 @@ def update_fock(hcore, eri_mo, dm, dipole_operator, laser_pulses, t):
   for pulse in laser_pulses:
     match pulse.axis:
       case "x":
+        # print("matched x")
         total_laser_E_x += pulse.get_laserpulse(t)
       case "y":
+        # print("matched y")
         total_laser_E_y += pulse.get_laserpulse(t)
       case "z":
+        # print("matched z")
         total_laser_E_z += pulse.get_laserpulse(t)
+        
+  # print energies such that we can see if htey are != 0 even if they are extremely small with high precision
+  # print(f"DEBUG: total_laser_E_x at time {t}: {total_laser_E_x:.10e}")
+  # print(f"DEBUG: total_laser_E_y at time {t}: {total_laser_E_y:.10e}")
+  # print(f"DEBUG: total_laser_E_z at time {t}: {total_laser_E_z:.10e}")
+
 
   fock += -1.0 * total_laser_E_x * dipole_operator.mo_matrix[0, :, :]  # interaction along x-axis
   fock += -1.0 * total_laser_E_y * dipole_operator.mo_matrix[1, :, :]  # interaction along y-axis
@@ -90,6 +102,9 @@ def update_fock(hcore, eri_mo, dm, dipole_operator, laser_pulses, t):
 
 
 def dm_differential_eq_from_EOM(t, dm, *args, **kwargs):
+  """
+  Updates Fock, calculates dm/dt using new fock. This can be used by propagator to propagate dm.
+  """
   # fock = kwargs.get("fock")
 
   hcore = kwargs.get("hcore")
@@ -128,26 +143,42 @@ def dm_differential_eq_from_EOM(t, dm, *args, **kwargs):
 
   return dm_dt
 
-
-def td_hf_simulation(cfg: Cfg):
+def td_hf_simulation(ic : InputConfig):
   """Time-Dependent Hartree-Fock Simulation for H2 molecule under a Gaussian laser pulse
   Args:
     dt (float): time step in atomic units
     time_frame (int): number of time steps
   Returns:
   """
+  
+  # print everything that is in ic for debug purposes, including their datatypes
+  print("Input Configuration:")
+  for attr, value in ic.__dict__.items():
+    print(f"  {attr} ({type(value)}): {value}")
+    if type(value) is list:
+      for i, item in enumerate(value):
+        print(f"    [{i}] ({type(item)}): {item}")
+        if type(item) is Pulse:
+          for pulse_attr, pulse_value in item.__dict__.items():
+            print(f"      {pulse_attr} ({type(pulse_value)}): {pulse_value}")
+        if type(item) is Observable:
+          for obs_attr, obs_value in item.__dict__.items():
+            print(f"      {obs_attr} ({type(obs_value)}): {obs_value}")
+          
+  
+  
   # DEFINE MOLECULE
 
   mol = gto.Mole()  # NOTE: Gaussian Type Orbitals
-  mol.verbose = 5
-  mol.atom = cfg.atom  # geometry of molecule
-  mol.basis = cfg.basis  # basis set
+  mol.verbose = ic.verbosity # was 5
+  mol.atom = ic.molecule  # geometry of molecule
+  mol.basis = ic.basis  # basis set
   mol.build()  # build molecular orbital basis
 
   # CALCULATE DM0 USING RHF
 
   mean_field = scf.RHF(mol)
-  mean_field.verbose = 5
+  mean_field.verbose = ic.verbosity # was 5
   mean_field.kernel()  # calculate orbitals using Restricted Hartree-Fock (time independant)
 
   dm0 = np.diag(
@@ -158,6 +189,7 @@ def td_hf_simulation(cfg: Cfg):
 
   dm = np.array(dm0, dtype="complex")
 
+  """   
   out_dir = "./out"
 
   rho0, _ = visualize_density_threejs(
@@ -173,7 +205,7 @@ def td_hf_simulation(cfg: Cfg):
     normalize=True,
     stem="density_initial",
   )
-  print("Wrote assets to", out_dir)
+  print("Wrote assets to", out_dir) """
 
   n_mo = mean_field.mo_coeff.shape[1]
 
@@ -209,7 +241,7 @@ def td_hf_simulation(cfg: Cfg):
 
   # DEF TIME ARRAY
 
-  time = np.arange(0.0, cfg.time_frame, cfg.dt)
+  time = np.arange(0.0, ic.timeframe, ic.dt)
 
   observable_values = []
 
@@ -220,13 +252,13 @@ def td_hf_simulation(cfg: Cfg):
     dm = propagators.runge_kutta_4(
       t=t,
       y=dm,
-      dt=cfg.dt,
+      dt=ic.dt,
       func=dm_differential_eq_from_EOM,
       kwargs={
         "hcore": hcore,
         "eri_mo": eri_mo,
         "dipole_operator": dipole_operator,
-        "laser_pulses": cfg.laser_pulses,
+        "laser_pulses": ic.pulses,
       },
     )
     fock = update_fock(
@@ -234,11 +266,12 @@ def td_hf_simulation(cfg: Cfg):
       eri_mo=eri_mo,
       dm=dm,
       dipole_operator=dipole_operator,
-      laser_pulses=cfg.laser_pulses,
+      laser_pulses=ic.pulses,
       t=t,
     )
 
-    if t < 7:
+    """
+     if t < 7:
       out_dir = "./out"
       # visualize density difference to dm0
       rho, _ = visualize_density_threejs(
@@ -254,10 +287,10 @@ def td_hf_simulation(cfg: Cfg):
         normalize=True,
         stem=f"density_diff_t{t:.2f}",
       )
-      print("Wrote assets to", out_dir)
+      print("Wrote assets to", out_dir) """
 
-    for observable in cfg.observables:
-      match observable.name:
+    for observable in ic.observables:
+      match observable.observable_type:
         case "induced_dipole":
           dipole_z = -1.0 * np.einsum("ij,ij->", dipole_operator.mo_matrix[2, :, :], np.real(dm))
           induced_dipole_z = dipole_z - dipole_operator.init_value
@@ -270,17 +303,18 @@ def td_hf_simulation(cfg: Cfg):
     get_field = True  # TODO make good data structure for observables (like a class or smth) so its cleaner to calculate and store
 
     if get_field:
-      pulses = [cfg.laser_pulses[i].get_laserpulse(t) for i in range(len(cfg.laser_pulses))]
+      pulses = [ic.pulses[i].get_laserpulse(t) for i in range(len(ic.pulses))]
       observable_values[-1] += tuple(pulses)
 
     get_energy = True
     if get_energy:
       # energy = np.einsum("ij,ji->", fock, dm).real maybve also work?
       energy = 0.5 * np.trace(hcore @ dm + fock @ dm) + mean_field.energy_nuc()
-      print(
-        "-> Time - %3f - Field - %3f - Dipole - %3f - Energy - %3f"
-        % (t, observable_values[-1][2], observable_values[-1][1], energy)
-      )
+      if ic.verbosity > 0:
+        print(
+          "-> Time - %3f - Field - %3f - Dipole - %3f - Energy - %3f"
+          % (t, observable_values[-1][2], observable_values[-1][1], energy)
+        )
 
   # FORUIER TRANSFORM OF DIPOLE SIGNAL TO GET ABSORPTION SPECTRUM
 
@@ -288,7 +322,7 @@ def td_hf_simulation(cfg: Cfg):
 
   induced_dipoles_w = fft(np.array([val[1] for val in observable_values]))[1 : nt // 2]
   field_w = fft(np.array([val[2] for val in observable_values]))[1 : nt // 2]
-  w = (fftfreq(n=nt))[1 : nt // 2] * ((2 * np.pi) / cfg.dt)  # angular frequency
+  w = (fftfreq(n=nt))[1 : nt // 2] * ((2 * np.pi) / ic.dt)  # angular frequency
   # w = fftfreq(len(time), cfg.dt)
 
   # TODO reference to hf
@@ -312,18 +346,3 @@ def td_hf_simulation(cfg: Cfg):
 
   plt.tight_layout()
   plt.show()
-
-
-# TEST RUN
-# should be in main.py
-
-my_cfg = Cfg(
-  atom="""
-O  0.0  0.0  0.0
-H  0.0  0.757  0.587
-H  0.0  -0.757  0.587
-""",
-  basis="6-31g",
-)
-
-td_hf_simulation(cfg=my_cfg)
