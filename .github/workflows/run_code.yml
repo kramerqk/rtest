@@ -14,5 +14,6 @@ jobs:
           python -m pip install --upgrade pip
           pip install --prefer-binary pyscf
           pip install pyyaml
+          pip install matplotlib
       - name: Run main.py
         run: python main.py
