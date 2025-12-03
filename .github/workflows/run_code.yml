@@ -13,5 +13,6 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install --prefer-binary pyscf
+          pip install pyyaml
       - name: Run main.py
         run: python main.py
