@@ -1,11 +1,11 @@
 from unittest import case
-from methods.input_config import InputConfig
+from methods.config.input_config import InputConfig
 from methods.tdhf.td_hf import td_hf_simulation
 #from methods.tddft.td_dft import td_dft_simulation
 from plotting.plotter import Plotter
 
 if __name__ == "__main__":
-  ic = InputConfig()
+  ic = InputConfig(yaml_path="input.yaml", do_input_validation=True).load()
   print("Simulation method:", ic.simulation_method)
   match ic.simulation_method:
     case "hf":

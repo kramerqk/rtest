@@ -1,0 +1,208 @@
+import yaml
+
+# TODO: define reference molecules table
+
+from methods.config.config_schema import InputConfigModel
+from methods.config.pulse import Pulse
+from methods.config.observable import Observable
+from output.cubefile_generator import CubefileGenerator
+# from config.reference_molecules import reference_molecules
+
+
+class InputConfig:
+  simulation_method: str | None
+  verbosity: int | None
+  molecule: str | None
+  basis: str | None
+  dt: float | None
+  timeframe: float | None
+  pulses: list[Pulse] | None
+  observables: list[Observable] | None
+  # eom: str
+  propagation_method: str | None
+  save: bool | None
+  frames_interval: int | None
+  density_cutoff: float | None
+  cubefile_generator: CubefileGenerator | None
+  
+  def __init__(
+    self, 
+    yaml_path = "input.yaml", 
+    do_input_validation = True,
+    ):
+    self.yaml_path = yaml_path
+    self.do_input_validation = do_input_validation
+    # Initialize attributes with empty values to avoid attribute errors
+    # These will be populated in load() (if needed)
+    self.simulation_method = None
+    self.verbosity = None
+    self.molecule = None
+    self.basis = None
+    self.dt = None
+    self.timeframe = None
+    self.pulses = []
+    self.observables = []
+    # self.eom = None
+    self.propagation_method = None
+    self.save = False
+    self.frames_interval = None
+    self.density_cutoff = None
+    self.cubefile_generator = None
+    
+  def load(self) -> "InputConfig":
+    """
+    Load configuration from a YAML file.
+    Returns:
+        self: The InputConfig instance with loaded configuration.
+    """
+    # Load dict from input.yaml, if not exists fall back to input.template.yaml
+    try:
+      with open("input.yaml", "r") as f:
+        config_dict = yaml.safe_load(f)
+    except FileNotFoundError:
+      with open("input.template.yaml", "r") as f:
+        config_dict = yaml.safe_load(f)
+    
+    if self.do_input_validation:
+      pydantic_model = self.input_validation(config_dict=config_dict)
+      self.load_from_pydantic_model(model=pydantic_model)
+    else:
+      self.load_from_dict(config_dict=config_dict)
+    return self
+  
+  def load_from_pydantic_model(self, model: InputConfigModel):
+    """
+    Load configuration from a validated Pydantic model.
+    """
+    
+    # -- Simulation --
+    self.simulation_method = model.simulation.method
+    self.verbosity = model.simulation.verbosity
+
+    # -- System --
+    if model.system.reference_molecule is not None:
+      # Get default coordinates for molecule
+      self.molecule = self._get_reference_molecule(ref_molecule_name=model.system.reference_molecule)
+      print(f"\"{self.molecule}\" loaded as reference molecule.")
+    else:
+      # coordinates were given directly
+      self.molecule = model.system.molecule
+    self.basis = model.system.basis
+
+    # Time options
+    self.dt = model.time.dt
+    self.timeframe = model.time.timeframe
+    
+    # Cubefile options
+    self.save = model.cubefile.save
+    if self.save:
+      self.frames_interval = model.cubefile.frames_interval
+      self.density_cutoff = model.cubefile.cutoff
+      filename = model.cubefile.filename
+      self.cubefile_generator = CubefileGenerator(filename)
+
+    # Laser options
+    self.pulses = []
+    for pulse_key, pulse in model.laser.pulses.gaussian_pulses.items():
+      pulse_i = Pulse(
+        user_name=pulse_key,
+        intensity=pulse.intensity,
+        standard_dev=pulse.standard_deviation,
+        center=pulse.center,
+        timing=pulse.timing,
+        axis=pulse.axis,
+      )
+      self.pulses.append(pulse_i)
+
+    # Observables
+    self.observables = []
+    for obs_key, observable in model.observables.items():
+      observable_i = Observable(
+        user_name=obs_key,
+        calculation_interval=observable.calculation_interval,
+        observable_type=observable.type,
+      )
+      self.observables.append(observable_i)
+
+    # Equation of motion
+    # self.eom = model.equation_of_motion
+
+    # Propagation options
+    self.propagation_method = model.propagation.method
+
+  def load_from_dict(self, config_dict):
+    """
+    Load configuration from a dictionary without validation.
+    """
+    # Simulation options
+    self.simulation_method = config_dict["simulation"]["method"]
+    self.verbosity = config_dict["simulation"]["verbosity"]
+    # System definition
+    # Check if refernce molecule is given
+    ref_molecule = config_dict["system"].get("reference_molecule", "")
+    if len(ref_molecule) > 0:
+      # get the reference molecule string from "definitions/reference_molecules.yaml"
+      self.molecule = yaml.safe_load(open("definitions/reference_molecules.yaml", "r"))[ref_molecule]
+      print(f"\"{self.molecule}\" loaded as reference molecule.")
+    else:
+      self.molecule = config_dict["system"]["molecule"]
+    self.basis = config_dict["system"]["basis"]
+
+    # Time options
+    self.dt = config_dict["time"]["dt"]
+    self.timeframe = config_dict["time"]["timeframe"]
+
+    # Laser options
+    self.pulses = []
+    for pulse_key in config_dict["laser"]:
+      pulse = config_dict["laser"][pulse_key]
+      pulse_i = Pulse(
+        intensity=float(pulse["intensity"]),  # Ensure it's a float
+        standard_dev=float(pulse["standard_deviation"]),
+        center=float(pulse["center"]),
+        timing=float(pulse["timing"]),
+        axis=pulse["axis"],
+      )
+      self.pulses.append(pulse_i)
+
+    # Observables
+    self.observables = []
+    for obs_key in config_dict["observables"]:
+      observable = config_dict["observables"][obs_key]  # Get the actual observable dict
+      observable_i = Observable(observable["calculation_interval"], observable["type"])
+      self.observables.append(observable_i)
+
+    # Equation of motiona asdas
+    # self.eom = config_dict["equation_of_motion"]
+
+    # Propagation options
+    self.propagation_method = config_dict["propagation"]["method"]
+
+    # Cubefile options
+    self.save = config_dict["cubefile"]["save"] is not None
+    if self.save:
+      self.frames_interval = config_dict["cubefile"]["frames_interval"]
+      self.density_cutoff = config_dict["cubefile"]["cutoff"]
+      filename = config_dict["cubefile"].get("filename", "density")  # default filename
+      self.cubefile_generator = CubefileGenerator(filename)
+  
+  def input_validation(self, config_dict):
+    """
+    Validate the input configuration using Pydantic models.
+    
+    Returns:
+        pydantic_model: Validated input configuration model of type `InputConfigModel`.
+    """
+    # TODO: implement input validation
+    pydantic_model = InputConfigModel.model_validate(config_dict)
+    return pydantic_model
+  
+  def _get_reference_molecule(self, ref_molecule_name):
+    """
+    Get the reference molecule string from "definitions/reference_molecules.yaml".
+    """
+    reference_molecules = yaml.safe_load(open("definitions/reference_molecules.yaml", "r"))
+    if ref_molecule_name in reference_molecules:
+      return reference_molecules[ref_molecule_name]
+    else:
+      raise ValueError(f"Reference molecule '{ref_molecule_name}' not found in reference_molecules.yaml.")

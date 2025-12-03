@@ -21,12 +21,14 @@ class Pulse:
   """
   def __init__(
     self,
+    user_name: str = None,
     intensity=2e-5,
     standard_dev=0.2,
     center=0.0,
     timing=0.0,
     axis: Literal["x", "y", "z"] = "z",
   ):
+    self.user_name = user_name
     self.intensity = intensity
     self.standard_dev = standard_dev
     self.center = center

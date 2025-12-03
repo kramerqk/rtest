@@ -17,9 +17,9 @@ sys.path.append(str(Path(__file__).resolve().parents[2]))
 from modules import propagators  # import the module
 #from settings import Cfg
 #from visualization.threejs_dm import visualize_density_threejs
-from methods.input_config import InputConfig
-from methods.pulse import Pulse
-from methods.observable import Observable
+from methods.config.input_config import InputConfig
+from methods.config.pulse import Pulse
+from methods.config.observable import Observable
 
 # from TDHF_Proto.modules import propagators
 # from TDHF_Proto.methods.tdhf import tdhf_config

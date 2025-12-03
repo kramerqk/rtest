@@ -1,78 +1,153 @@
-  # DEV NOTE: Please do not change <input.template.yaml> directly when testing new features.
-  # Instead, create an <input.yaml> file and make changes there.
-  # Only change <input.template.yaml> when you want to update the default template to show
-  # how new features should be utilized.
+# DEV NOTE: Please do not change <input.template.yaml> directly when testing new features.
+# Instead, create an <input.yaml> file and make changes there.
+# Only change <input.template.yaml> when you want to update the default template to show
+# how new features should be utilized.
 
-    #############################################################################################
-  ##                                                                                           ##
-  ##  IF AN <input.yaml> FILE EXISTS, THAT FILE WILL TAKE PRECEDENCE OVER <input.template.yaml>   ##
-  ##                                                                                           ##
-    #############################################################################################
-
-
-  # -- Demonstrative <input.yaml> template including explanations -- #
-
-  ###################################
-  # OPTIONS FOR RUNNING THE PROGRAM #
-  ###################################
-
-  # SIMULATION OPTIONS
-  simulation:
-    method: "hf"      # 'hf' -> hartree-fock or 'dft' -> density functional theory
-    verbosity: 0      # 0 to 5
-
-  # SYSTEM DEFINITION
-  system:
-    # Either reference_molecule or molecule must be provided. Both cannot be provided simultaneously.
-    reference_molecule: "H2"  # 'H2O', 'H2', ...
-                              # Abbreviation is mapped to default starting coordinates 
-                              # as defined in config/reference_molecules.yaml
-    molecule: None      # Molecule starting coordinates as per PySCF convention
-    basis: "sto-3g"      # PySCF convention, f.e. sto-3g, 6-31g, cc-pvdz, ...
-
-  # TIME OPTIONS
-  time:
-    dt: 0.01    # Fixed time step for simulation
-    timeframe: 500 # Total simulation time
-
-  # LASER OPTIONS
-  laser:
-    # multiple Gaussian laser pulses can be defined
-    # Pulse Parameters:
-    #   intensity: Peak intensity of the laser pulse
-    #   center: Center in time of the laser pulse
-    #   standard_deviation: Standard deviation of the pulse
-    #   timing: Timing of the pulse center
-    #   axis: Polarization axis of the laser pulse
-    pulse_1:
-      intensity: 2e-5
-      center: 0
-      standard_deviation: 0.2
-      timing: 0
-      axis: "z"
-
-  # OBSERVABLES
-  observables:
-    observable_1: # you can name your observables as you like
-      type: "induced_dipole"    # 'induced_dipole', 'magnetic_moment'
-      calculation_interval: 1  # interval (in time steps) where the observable is to be calculated and saved
-
-  # EQUATION OF MOTION
-  # Currently Not Working
-  # Equation of motion used to calculate the derivative of the density matrix, which is then propagated in time
-  # accordingly, using the chosen propagation method
-  # equation_of_motions: "von_neumann"
-
-  # PROPAGATION OPTIONS
-  propagation:
-    # Propagation method used to propagate the density matrix in time based on EOM
-    method: "rk4"      # 'rk4', 'heun', 'magnus_carlsen', 'explicit_midpoint', 'forward_euler', 'custom_<name>'
-
-  # CUBEFILE OPTIONS
-  cubefile:
-    save: 1        # '0' -> no or '1' -> yes
-    frames_interval: 50     # save cubefile every n steps
-    cutoff: 0.001      # cutoff for the density difference
-    filename: "density_diff"    # base filename for cubefiles
+  #############################################################################################
+##                                                                                           ##
+##  IF AN <input.yaml> FILE EXISTS, THAT FILE WILL TAKE PRECEDENCE OVER <input.template.yaml>   ##
+##                                                                                           ##
+  #############################################################################################
 
 
+# -- Demonstrative <input.yaml> template including explanations -- #
+
+
+###################################
+# SIMULATION OPTIONS
+###################################
+simulation:
+  # Simulation method (required).
+  # Allowed values:
+  #   * "hf"  : Hartree–Fock
+  #   * "dft" : Density Functional Theory
+  method: "hf"
+
+  # Verbosity level (optional, default: 0).
+  # Allowed values:
+  #   * Integer in the range [0, 5].
+  verbosity: 0
+
+
+###################################
+# SYSTEM DEFINITION
+###################################
+system:
+  # Exactly one of the following (but not both) must be provided: reference_molecule or molecule.
+
+  # Reference molecule: A molecule-abbreviation with predefined coordinates in
+  #       definitions/reference_molecules.yaml
+  # Examples: "H2", "H2O", "CO2"
+  reference_molecule: Null
+
+  # molecule: A PySCF-format coordinate string (multiline or inline)
+  # giving the starting coordinates of all the atoms.
+  molecule: |-
+    O  0.0  0.0  0.0
+    H  0.0  0.757  0.587
+    H  0.0  -0.757  0.587
+
+  # Basis set for the SCF calculation.
+  # Uses standard PySCF basis names. Default: "sto-3g"
+  # Examples: "sto-3g", "6-31g", "cc-pvdz"
+  basis: "sto-3g"
+
+
+###################################
+# TIME OPTIONS
+###################################
+time:
+  # Simulation time step (required, > 0)
+  dt: 0.01
+
+  # Total simulation time (required, > 0)
+  timeframe: 500.0
+
+
+###################################
+# LASER OPTIONS  (optional)
+###################################
+# If no pulses are provided at all, the simulation runs without an external field.
+laser:
+  pulses:
+    # Supported pulse types:
+    #   - gaussian_pulses
+    # Each pulse type (f.e., gaussian_pulses) may contain zero or more pulses.
+
+    gaussian_pulses:
+      # A Gaussian pulse definition consists of the following parameters:
+      #
+      # Required:
+      #   - timing : float, any       (temporal timing of pulse center within simulation timeframe)
+      #   - axis   : string, x/y/z    (polarization axis)
+      #     allowed values:
+      #         * x
+      #         * y
+      #         * z
+      # Optional:
+      #   - intensity          : float, any, default = 2e-5  (peak intensity of the pulse)
+      #   - center             : float, any, default = 0.0   (center of the pulse within it's own function-definition)
+      #   - standard_deviation : float, any, default = 0.2   (standard deviation of the pulse)
+
+      # Example pulse (names are arbitrary)
+      pulse_1:
+        timing: 0.0
+        axis: "z"
+        intensity: 2e-5
+        center: 0.0
+        standard_deviation: 0.2
+
+
+###################################
+# OBSERVABLES (optional)
+###################################
+# Each observable must choose a unique type. Duplicate types are not allowed.
+observables:
+  # An observable definition consists of the following parameters:
+  # 
+  # Required:
+  #   - type : string
+  #     allowed values:
+  #         * induced_dipole
+  #         * magnetic_moment
+  # Optional:
+  #   - calculation_interval : integer > 0   (default = 1)
+
+  # Example observable (names are arbitrary)
+  observable_1:
+    type: "induced_dipole"
+    calculation_interval: 1
+
+
+###################################
+# PROPAGATION OPTIONS
+###################################
+propagation:
+  # Time-propagation method used on the density matrix (optional, default: "rk4")
+  # Allowed values:
+  #   * "rk4"
+  #   * "magnus_carlsen"
+  # Additional custom integrators may be specified as:
+  #   * "custom_<name>"
+  method: "rk4"
+
+
+###################################
+# CUBEFILE OUTPUT OPTIONS
+###################################
+cubefile:
+  # save: Whether to save cubefiles (required, boolean).
+  # Allowed values:
+  #   * 1 or True
+  #   * 0 or False
+  save: 1
+
+  # frames_interval (required if save = 1/True)
+  # Save a cubefile every <frames_interval> simulation steps.
+  frames_interval: 50
+
+  # Density difference cutoff (optional, default: 0.001)
+  cutoff: 0.001
+
+  # Base filename for cubefile outputs (optional, default: "density_diff")
+  filename: "density_diff"
