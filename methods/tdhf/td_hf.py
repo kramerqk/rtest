@@ -150,23 +150,6 @@ def td_hf_simulation(ic : InputConfig):
     time_frame (int): number of time steps
   Returns:
   """
-  
-  # print everything that is in ic for debug purposes, including their datatypes
-  print("Input Configuration:")
-  for attr, value in ic.__dict__.items():
-    print(f"  {attr} ({type(value)}): {value}")
-    if type(value) is list:
-      for i, item in enumerate(value):
-        print(f"    [{i}] ({type(item)}): {item}")
-        if type(item) is Pulse:
-          for pulse_attr, pulse_value in item.__dict__.items():
-            print(f"      {pulse_attr} ({type(pulse_value)}): {pulse_value}")
-        if type(item) is Observable:
-          for obs_attr, obs_value in item.__dict__.items():
-            print(f"      {obs_attr} ({type(obs_value)}): {obs_value}")
-          
-  
-  
   # DEFINE MOLECULE
 
   mol = gto.Mole()  # NOTE: Gaussian Type Orbitals

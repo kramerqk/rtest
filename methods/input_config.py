@@ -26,8 +26,6 @@ class InputConfig:
       # get the reference molecule string from "config/reference_molecules.yaml"
       self.molecule = yaml.safe_load(open("config/reference_molecules.yaml", "r"))[ref_molecule]
       print(f"\"{self.molecule}\" loaded as reference molecule.")
-      exit()
-      pass  # TODO: implement reference molecules
     else:
       self.molecule = ic["system"]["molecule"]
     self.basis = ic["system"]["basis"]
@@ -57,7 +55,7 @@ class InputConfig:
       self.observables.append(observable_i)
 
     # Equation of motiona asdas
-    self.eom = ic["equation_of_motion"]
+    # self.eom = ic["equation_of_motion"]
 
     # Propagation options
     self.propagation_method = ic["propagation"]["method"]

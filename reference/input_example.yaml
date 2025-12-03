@@ -9,7 +9,7 @@ simulation:
 
 # SYSTEM DEFINITION
 system:
-  reference_molecule: "H2O"  # 'H2O', 'H2'
+  reference_molecule: "H2"  # 'H2O', 'H2'
   molecule: None      # PySCF convention
   basis: "sto-3g"      # PySCF convention, f.e. sto-3g, 6-31g, cc-pvdz, 
 
@@ -21,11 +21,11 @@ time:
 # LASER OPTIONS
 laser:
   pulse_1:      # multiple laser pulses can be defined
-    intensity: 2-e5
+    intensity: 2e-5
     center: 0
     standard_deviation: 0.2
     timing: 0
-    axis: "x"
+    axis: "z"
 
 # OBSERVABLES
 observables:
