@@ -1,16 +1,26 @@
-# DEV NOTE: Please do not change <input.template.yaml> directly when testing new features.
-# Instead, create an <input.yaml> file and make changes there.
-# Only change <input.template.yaml> when you want to update the default template to show
-# how new features should be utilized.
-
   #############################################################################################
-##                                                                                           ##
-##  IF AN <input.yaml> FILE EXISTS, THAT FILE WILL TAKE PRECEDENCE OVER <input.template.yaml>   ##
-##                                                                                           ##
+ ##                                                                                           ##
+##  IF AN <input.yaml> FILE EXISTS, THAT FILE WILL TAKE PRECEDENCE OVER <input.template.yaml>  ##
+ ##                                                                                           ##
   #############################################################################################
 
 
-# -- Demonstrative <input.yaml> template including explanations -- #
+# :DEV NOTE: 
+#   - Please do not change <input.template.yaml> directly when testing new features.
+#     Instead, create an <input.yaml> file and make changes there.
+#     Only change <input.template.yaml> when you want to update the default template to show
+#     how new features should be utilized.
+# 
+# :IMPORTANT DEV NOTE:
+#   - If you add a new input option, add it to <input.template.yaml> with explanations and EITHER:
+#       * add it to the config schema in methods/config/config_schema.py 
+#         as well as methods/config/input_config.InputConfig.load_from_pydantic_model
+#                                         OR
+#       * add it to methods/config/input_config.InputConfig.load_from_dict
+#         and leave a comment in the input.template.yaml: # TODO: ADD TO INPUT VALIDATION PIPELINE
+
+
+# ---- Demonstrative <input.yaml> template including explanations ----
 
 
 ###################################
