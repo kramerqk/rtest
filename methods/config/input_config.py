@@ -4,7 +4,7 @@ import yaml
 
 from methods.config.config_schema import InputConfigModel
 from methods.config.pulse import Pulse
-from methods.config.observable import Observable
+from methods.config.observable import ObservableCfg
 from output.cubefile_generator import CubefileGenerator
 # from config.reference_molecules import reference_molecules
 
@@ -17,7 +17,7 @@ class InputConfig:
   dt: float | None
   timeframe: float | None
   pulses: list[Pulse] | None
-  observables: list[Observable] | None
+  observables: list[ObservableCfg] | None
   # eom: str
   propagation_method: str | None
   save: bool | None
@@ -117,7 +117,7 @@ class InputConfig:
     # Observables
     self.observables = []
     for obs_key, observable in model.observables.items():
-      observable_i = Observable(
+      observable_i = ObservableCfg(
         user_name=obs_key,
         calculation_interval=observable.calculation_interval,
         observable_type=observable.type,

@@ -19,7 +19,7 @@ from modules import propagators  # import the module
 #from visualization.threejs_dm import visualize_density_threejs
 from methods.config.input_config import InputConfig
 from methods.config.pulse import Pulse
-from methods.config.observable import Observable
+from methods.config.observable import ObservableCfg
 
 # from TDHF_Proto.modules import propagators
 # from TDHF_Proto.methods.tdhf import tdhf_config
@@ -30,7 +30,7 @@ from methods.config.observable import Observable
 # my_settings = td_hf.SettingClasses.Settings(
 #   dt=0.01,
 #   observables=[
-#     td_hf.SettingClasses.Observable(
+#     td_hf.SettingClasses.ObservableCfg(
 #       name="induced_dipole",
 #       time_between_calculations=td_hf.Operator(ao_matrix=np.eye(2)),
 #     )
