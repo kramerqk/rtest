@@ -1,7 +1,7 @@
 from unittest import case
 from methods.config.input_config import InputConfig
 from methods.tdhf.td_hf import td_hf_simulation
-#from methods.tddft.td_dft import td_dft_simulation
+from methods.tddft.td_dft import td_dft_simulation
 from plotting.plotter import Plotter
 
 if __name__ == "__main__":
@@ -11,8 +11,7 @@ if __name__ == "__main__":
     case "hf":
       result = td_hf_simulation(ic)
     case "dft":
-      #result = td_dft_simulation(ic)
-      pass
+      result = td_dft_simulation(ic)
     case _:
       raise ValueError(f"Unknown simulation method: {ic.simulation_method}. Expected 'hf' or 'dft'.")
 
@@ -28,3 +27,4 @@ if __name__ == "__main__":
   #   """
   # #for observable in result:
   # #  plotter.plot_observable(observable, result[observable], ic)
+
