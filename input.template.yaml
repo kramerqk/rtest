@@ -121,12 +121,21 @@ observables:
   #         * induced_dipole
   #         * magnetic_moment
   # Optional:
-  #   - calculation_interval : integer > 0   (default = 1)
+  #   - calculation_intervals : list or list of lists [start_time, end_time] (default = entire timeframe)
+  #   - calculation_delays    : float or list of floats (default = 0.0, calculate at every simulated time)
+  #   - calculation_times     : list of floats, specific times to calculate (default = None)
+
 
   # Example observable (names are arbitrary)
   observable_1:
     type: "induced_dipole"
-    calculation_interval: 1
+    # Optional: specific calculation intervals. tuple or list of tuples (start_time, end_time)
+    calculation_intervals: [[0.0, 0.5], [1.0, 2.0]]
+    # Optional: specific calculation delays. float or list of floats
+    calculation_delays: 0.05
+    # Optional: specific calculation times
+    calculation_times: [0.08, 0.2, 1.5]
+    
 
 
 ###################################

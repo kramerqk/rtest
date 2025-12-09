@@ -4,7 +4,7 @@ import yaml
 
 from methods.config.config_schema import InputConfigModel
 from methods.config.pulse import Pulse
-from methods.config.observable import ObservableCfg
+from methods.config.observable import ObservableData, ObservableCfg
 from output.cubefile_generator import CubefileGenerator
 # from config.reference_molecules import reference_molecules
 
@@ -17,7 +17,7 @@ class InputConfig:
   dt: float | None
   timeframe: float | None
   pulses: list[Pulse] | None
-  observables: list[ObservableCfg] | None
+  observables_data: list[ObservableData] | None
   # eom: str
   propagation_method: str | None
   save: bool | None
@@ -41,7 +41,7 @@ class InputConfig:
     self.dt = None
     self.timeframe = None
     self.pulses = []
-    self.observables = []
+    self.observables_data = []
     # self.eom = None
     self.propagation_method = None
     self.save = False
@@ -115,14 +115,20 @@ class InputConfig:
       self.pulses.append(pulse_i)
 
     # Observables
-    self.observables = []
+    self.observables_data = []
     for obs_key, observable in model.observables.items():
-      observable_i = ObservableCfg(
+      observable_i_cfg = ObservableCfg(
         user_name=obs_key,
-        calculation_interval=observable.calculation_interval,
         observable_type=observable.type,
+        calculation_mode=observable.calculation_mode,
+        calculation_delays=observable.calculation_delays,
+        calculation_intervals=observable.calculation_intervals,
+        calculation_times=observable.calculation_times,
       )
-      self.observables.append(observable_i)
+      observable_i = ObservableData(
+        cfg=observable_i_cfg,
+      )
+      self.observables_data.append(observable_i)
 
     # Equation of motion
     # self.eom = model.equation_of_motion
@@ -166,11 +172,21 @@ class InputConfig:
       self.pulses.append(pulse_i)
 
     # Observables
-    self.observables = []
+    self.observables_data = []
     for obs_key in config_dict["observables"]:
       observable = config_dict["observables"][obs_key]  # Get the actual observable dict
-      observable_i = Observable(observable["calculation_interval"], observable["type"])
-      self.observables.append(observable_i)
+      observable_i_cfg = ObservableCfg(
+        user_name=obs_key,
+        calculation_mode=("all" if ("calculation_intervals" not in observable and "calculation_times" not in observable) else "defined_times"),
+        calculation_intervals=observable["calculation_intervals"], 
+        calculation_delays=observable["calculation_delays"],
+        calculation_times=observable["calculation_times"],
+        observable_type=observable["type"],
+        )
+      observable_i = ObservableData(
+        config=observable_i_cfg,
+      )
+      self.observables_data.append(observable_i)
 
     # Equation of motiona asdas
     # self.eom = config_dict["equation_of_motion"]

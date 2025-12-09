@@ -299,18 +299,18 @@ def td_hf_simulation(ic : InputConfig):
       )
       print("Wrote assets to", out_dir) """
 
-    for observable in ic.observables:
-      match observable.observable_type:
+    for observable in ic.observables_data:
+      match observable.cfg.observable_type:
         case "induced_dipole":
-          if observable.calculation_interval is not None:
-            if (t_idx % observable.calculation_interval) != 0:
-              continue  # skip calculation if not at the right interval
+          if not observable.is_time_to_calculate(current_time=t):
+            continue
           dipole_z = -1.0 * np.einsum("ij,ij->", dipole_operator.mo_matrix[2, :, :], np.real(dm))
           induced_dipole_z = dipole_z - dipole_operator.init_value
           # induced_dipole_z_decayed = induced_dipole_z * np.exp(-t / (cfg.time_frame * cfg.dt / 10))  # apply exponential decay to reduce noise in FT
           induced_dipole_z_decayed = induced_dipole_z * np.exp(
             -1.0 * 0.04 * t
           )  # apply exponential decay to reduce noise in FT (lifespan of excited state)
+          observable.add_data_point(value=induced_dipole_z_decayed, time=t)
           observable_values.append((t, induced_dipole_z_decayed))
 
     get_field = True  # TODO make good data structure for observables (like a class or smth) so its cleaner to calculate and store
