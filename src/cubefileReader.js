@@ -1,12 +1,5 @@
-let nx;
-let ny;
-let nz;
-let timesteps;
-let dataArray;
-let dataArrayPromise;
-
 // This function reads the 'cubefile_metadata.json' file
-async function readMetadata() {
+export async function readMetadata() {
   try {
     const response = await fetch("../output/cubefile_meta.json");
     if (!response.ok) throw new Error("Failed to load JSON file with cubefile metadata.");
@@ -33,9 +26,8 @@ async function readCubefile(filename) {
   }
 }
 
-async function readAllCubefiles() {
-dataArrayPromise = new Promise(async (resolve) => {
-  dataArray = new Array(timesteps)
+export async function readAllCubefiles(timesteps, nx, ny, nz) {
+  const dataArray = new Array(timesteps)
 
   // The 'dataArray' has following structure:
   // dataArray[timestep][xCoord][yCoord][zCoord]
@@ -57,25 +49,6 @@ dataArrayPromise = new Promise(async (resolve) => {
       }
     }
   }
-  resolve(dataArray);
   console.log(dataArray);
-});
-return dataArrayPromise;
+  return dataArray;
 }
-
-async function main() {
-
-  const jsonData = await readMetadata();
-
-  nx = jsonData.nx;
-  ny = jsonData.ny;
-  nz = jsonData.nz;
-  timesteps = jsonData.timesteps;
-
-  await readAllCubefiles();
-  console.log("Done with reading.");
-}
-
-main();
-
-
