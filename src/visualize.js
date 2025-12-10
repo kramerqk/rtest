@@ -182,10 +182,11 @@ async function animateDensity() {
   const ny = jsonData.ny;
   const nz = jsonData.nz;
   const timesteps = jsonData.timesteps;
+  const filename = jsonData.filename;
   
-  const dataArray = await readAllCubefiles(timesteps, nx, ny, nz);
+  const dataArray = await readAllCubefiles(timesteps, nx, ny, nz, filename);
   
-  const cutoff = 0.01;
+  const cutoff = 0.000001;
   const sleepTime = 500;
   
   for (let i = 0; i < timesteps-1; i++) {

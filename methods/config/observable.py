@@ -19,8 +19,6 @@ class ObservableCfg:
     self.calculation_interval = calculation_interval
     self.save_axis_explicit = save_axis_explicit
     self.axis_range = axis_range
-    if (axis_range is None) and (save_axis_explicit is False):
-      raise ValueError("If 'save_axis_explicit' is False, 'axis_range' must be provided, and vice versa.")
     self.axis_units = axis_units
     self.axis_label = axis_label
 

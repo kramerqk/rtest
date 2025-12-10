@@ -7,7 +7,7 @@ from pyscf import ao2mo
 from pyscf import gto, scf
 import matplotlib.pyplot as plt
 from scipy.fft import fft, fftfreq
-
+from output.cubefile_generator import CubefileGenerator
 
 # TODO dont use sys path hack
 from pathlib import Path
@@ -255,8 +255,9 @@ def td_hf_simulation(ic : InputConfig):
 
   observable_values = []
 
-  # TIME LOOP
+  dm0_ao = mean_field.mo_coeff @ dm0 @ mean_field.mo_coeff.T.conj()
 
+  # TIME LOOP
   for t_idx, t in enumerate(time):  # TODO fix dt issue
     # PROPAGATE DM
     dm = propagators.runge_kutta_4(
@@ -299,6 +300,11 @@ def td_hf_simulation(ic : InputConfig):
       )
       print("Wrote assets to", out_dir) """
 
+    if t_idx % ic.frames_interval == 0:
+      dm_ao = mean_field.mo_coeff @ dm @ mean_field.mo_coeff.T.conj()
+      dm_diff = (dm_ao - dm0_ao) * 50
+      ic.cubefile_generator.write(mol, dm_diff)
+
     for observable in ic.observables:
       match observable.observable_type:
         case "induced_dipole":
@@ -328,6 +334,8 @@ def td_hf_simulation(ic : InputConfig):
           "-> Time - %3f - Field - %3f - Dipole - %3f - Energy - %3f"
           % (t, observable_values[-1][2], observable_values[-1][1], energy)
         )
+
+  ic.cubefile_generator.write_metadata()
 
   # FORUIER TRANSFORM OF DIPOLE SIGNAL TO GET ABSORPTION SPECTRUM
 

@@ -22,7 +22,6 @@ class InputConfig:
   propagation_method: str | None
   save: bool | None
   frames_interval: int | None
-  density_cutoff: float | None
   cubefile_generator: CubefileGenerator | None
   
   def __init__(
@@ -46,7 +45,6 @@ class InputConfig:
     self.propagation_method = None
     self.save = False
     self.frames_interval = None
-    self.density_cutoff = None
     self.cubefile_generator = None
     
   def load(self) -> "InputConfig":
@@ -97,9 +95,8 @@ class InputConfig:
     self.save = model.cubefile.save
     if self.save:
       self.frames_interval = model.cubefile.frames_interval
-      self.density_cutoff = model.cubefile.cutoff
       filename = model.cubefile.filename
-      self.cubefile_generator = CubefileGenerator(filename)
+      self.cubefile_generator = CubefileGenerator(outfile=filename)
 
     # Laser options
     self.pulses = []
@@ -182,7 +179,6 @@ class InputConfig:
     self.save = config_dict["cubefile"]["save"] is not None
     if self.save:
       self.frames_interval = config_dict["cubefile"]["frames_interval"]
-      self.density_cutoff = config_dict["cubefile"]["cutoff"]
       filename = config_dict["cubefile"].get("filename", "density")  # default filename
       self.cubefile_generator = CubefileGenerator(filename)
   
