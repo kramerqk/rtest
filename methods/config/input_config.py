@@ -8,6 +8,9 @@ from methods.config.observable import ObservableData, ObservableCfg
 from output.cubefile_generator import CubefileGenerator
 # from config.reference_molecules import reference_molecules
 
+import logging
+# 1. Get Logger
+logger = logging.getLogger("INPUT_CONFIG")
 
 class InputConfig:
   simulation_method: str | None
@@ -83,7 +86,7 @@ class InputConfig:
     if model.system.reference_molecule is not None:
       # Get default coordinates for molecule
       self.molecule = self._get_reference_molecule(ref_molecule_name=model.system.reference_molecule)
-      print(f"\"{self.molecule}\" loaded as reference molecule.")
+      logger.info(f"\"{self.molecule}\" loaded as reference molecule.")
     else:
       # coordinates were given directly
       self.molecule = model.system.molecule
@@ -149,7 +152,7 @@ class InputConfig:
     if len(ref_molecule) > 0:
       # get the reference molecule string from "definitions/reference_molecules.yaml"
       self.molecule = yaml.safe_load(open("definitions/reference_molecules.yaml", "r"))[ref_molecule]
-      print(f"\"{self.molecule}\" loaded as reference molecule.")
+      logger.info(f"\"{self.molecule}\" loaded as reference molecule.")
     else:
       self.molecule = config_dict["system"]["molecule"]
     self.basis = config_dict["system"]["basis"]
@@ -217,7 +220,8 @@ class InputConfig:
     """
     Get the reference molecule string from "definitions/reference_molecules.yaml".
     """
-    reference_molecules = yaml.safe_load(open("definitions/reference_molecules.yaml", "r"))
+    with open("definitions/reference_molecules.yaml", "r") as f:
+      reference_molecules = yaml.safe_load(f)
     if ref_molecule_name in reference_molecules:
       return reference_molecules[ref_molecule_name]
     else:

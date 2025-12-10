@@ -36,7 +36,7 @@ simulation:
   # Verbosity level (optional, default: 0).
   # Allowed values:
   #   * Integer in the range [0, 5].
-  verbosity: 0
+  verbosity: 2
 
 
 ###################################
@@ -48,14 +48,14 @@ system:
   # Reference molecule: A molecule-abbreviation with predefined coordinates in
   #       definitions/reference_molecules.yaml
   # Examples: "H2", "H2O", "CO2"
-  reference_molecule: Null
+  reference_molecule: "H2"
 
   # molecule: A PySCF-format coordinate string (multiline or inline)
   # giving the starting coordinates of all the atoms.
-  molecule: |-
-    O  0.0  0.0  0.0
-    H  0.0  0.757  0.587
-    H  0.0  -0.757  0.587
+  # molecule: |-
+  #   O  0.0  0.0  0.0
+  #   H  0.0  0.757  0.587
+  #   H  0.0  -0.757  0.587
 
   # Basis set for the SCF calculation.
   # Uses standard PySCF basis names. Default: "sto-3g"
@@ -130,11 +130,11 @@ observables:
   observable_1:
     type: "induced_dipole"
     # Optional: specific calculation intervals. tuple or list of tuples (start_time, end_time)
-    calculation_intervals: [[0.0, 0.5], [1.0, 2.0]]
+    calculation_intervals: Null
     # Optional: specific calculation delays. float or list of floats
-    calculation_delays: 0.05
+    calculation_delays: Null
     # Optional: specific calculation times
-    calculation_times: [0.08, 0.2, 1.5]
+    calculation_times: Null
     
 
 

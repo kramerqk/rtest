@@ -1,8 +1,11 @@
 from dataclasses import field
 from typing import List, Literal
 import numpy as np
+import logging
+# 1. Get Logger
+logger = logging.getLogger("OBSERVABLE")
 
-
+# TODO combine ObservableCfg and ObservableData into one class
 class ObservableCfg:
   def __init__(
     self, 
@@ -15,23 +18,11 @@ class ObservableCfg:
     axis_units: str | None = None,
     axis_label: str | None = None,
   ):
-    # TODO: change the list of allowed observables to yaml
-    # DEBUG:
-    if isinstance(calculation_intervals, list):
-      for interval in calculation_intervals:
-        assert(isinstance(interval, tuple) and len(interval) == 2)
-    elif calculation_intervals is not None:
-      assert(isinstance(calculation_intervals, tuple) and len(calculation_intervals) == 2)
-    if isinstance(calculation_intervals, tuple):
-      calculation_intervals = [calculation_intervals]
     self.user_name = user_name
     self.calculation_mode = calculation_mode
     self.observable_type = observable_type
     self.calculation_times = calculation_times
     self.calculation_intervals = calculation_intervals
-    # if (calculation_intervals is None) and (calculation_times is None):
-    #   # TODO change to warning? Or remove as it is already in input validation
-    #   raise ValueError("At least one of 'calculation_intervals' or 'calculation_times' must be provided.")
     self.axis_units = axis_units
     self.axis_label = axis_label
     if isinstance(calculation_delays, list):
@@ -46,6 +37,8 @@ class ObservableInterval:
   end_time: float
   delay: float # if delay == 0, all times in interval are to be calculated
   partition_array: np.ndarray | None
+  # store partition of the interval in form of a numpy array of booleans, initialized to False. 
+  # Each element of the array at index i represents the time start + i*delay
   
   def __init__(self, start_time: float, end_time: float, delay: float):
     self.start_time = start_time
@@ -56,7 +49,7 @@ class ObservableInterval:
     how_often_delay_fits = int(interval_length / delay)
     if start_time + how_often_delay_fits * delay != end_time:
       new_end = start_time + how_often_delay_fits * delay
-      print(f"Warning: Observable interval ({start_time}, {end_time}) "
+      logger.warning(f"Interval ({start_time}, {end_time}) "
             f"not evenly divisible by delay '{delay}'. "
             f"Adjusting end time from {end_time} to {new_end}. Adjustment: {end_time - new_end}")
       self.end_time = new_end
@@ -66,21 +59,6 @@ class ObservableInterval:
       self.partition_array = None  # all times to be calculated
     else:
       self.partition_array = np.zeros(num_calculation_times, dtype=bool)
-  
-  # def _demands_calculation(self, current_time: float) -> bool:
-  #   """
-  #   check if current_time falls within the interval and requires calculation
-  #   (i.e., has not yet been calculated and does not exceed interval by more than delay)
-  #   """
-  #   if self.delay == 0:
-  #     return True  # all times to be calculated
-  #   if current_time < self.start_time or current_time >= self.end_time + self.delay:
-  #     return False  # outside of interval
-  #   time_since_start = current_time - self.start_time
-  #   partition_index = int(time_since_start / self.delay)
-  #   if self.partition_array[partition_index] is False:
-  #     return True
-  #   return False
   
   def _get_partition_deviation(self, current_time: float) -> tuple[int, float] | None:
     """
@@ -151,29 +129,18 @@ class ObservableData:
           else:
             # should never happen due to previous checks
             raise ValueError("calculation_delays must be provided when calculation_intervals are used.")
-          
-          # if delay <= 0:
-          #   # all times in interval are to be calculated
-          #   self.interval_partitions.append(None)
-          #   continue
-          
+
           # check if end-start is evenly divisible by delay
           interval_length = end - start
           how_often_delay_fits = int(interval_length / delay)
           if start + how_often_delay_fits * delay != end:
             new_end = start + how_often_delay_fits * delay
-            print(f"Warning: Observable '{self.cfg.user_name}': calculation interval ({start}, {end}) "
+            logger.warning(f"'{self.cfg.user_name}': calculation interval ({start}, {end}) "
                   f"in interval with idx={idx} not evenly divisible by delay '{delay}'. "
                   f"Adjusting end time from {end} to {start + how_often_delay_fits * delay}. Adjustment: {end - new_end}")
             end = new_end
             interval_length = end - start
           # self.calculation_intervals[idx] = (start, end)  # update end time if adjusted
-            
-          # # store partition in form of a numpy array of booleans, initialized to False. 
-          # # Each element of the array at index i represents the time start + i*delay
-          # num_calculation_times = how_often_delay_fits + 1  # +1 to include both start and end
-          # partition_array = np.zeros(num_calculation_times, dtype=bool)
-          # self.interval_partitions.append(partition_array)
           
           observable_interval = ObservableInterval(start_time=start, end_time=end, delay=delay)
           self.calculation_intervals.append(observable_interval)
@@ -181,33 +148,6 @@ class ObservableData:
       if self.calculation_times is not None:
         self.calculation_times_set = set(self.calculation_times)  # for faster lookup
 
-  # def _get_delay_for_interval(self, interval_idx: int) -> float:
-  #   # if self.calculation_delays is None:
-  #   #   return None
-  #   if isinstance(self.calculation_delays, list):
-  #     return self.calculation_delays[interval_idx]
-  #   elif isinstance(self.calculation_delays, float):
-  #     return self.calculation_delays
-  #   # else:
-  #   #   # should never happen due to previous checks
-  #   #   return None
-  
-  # def _interval_partition_index(self, current_time: float, interval_idx: int) -> tuple[int, float] | None:
-  #   if self.calculation_intervals is None:
-  #     return None
-  #   start, end = self.calculation_intervals[interval_idx]
-  #   delay = self._get_delay_for_interval(interval_idx)
-    
-  #   # find the desired partition-index whose corresponding time is closest to current_time without exceeding it by more than delay
-  #   if current_time < start or current_time >= end + delay:
-  #     return None  # outside of interval
-  #   time_since_start = current_time - start
-  #   partition_index = int(time_since_start / delay)
-  #   # return both partition index and deviation from exact time
-  #   partition_index_time = start + partition_index * delay
-  #   deviation = current_time - partition_index_time
-  #   return partition_index, deviation
-  
   def add_data_point(self, value, time):
 
     if self.calculation_mode == "all":
@@ -229,7 +169,6 @@ class ObservableData:
       # mark the corresponding partition as calculated
       closest_tuple: tuple[int, int] | None = self._find_closest_interval_partition_index(
         current_time=time, 
-        can_already_calculated=False
         )
       if closest_tuple is None:
         raise ValueError(f"Time {time} does not correspond to any calculation interval "
@@ -250,23 +189,7 @@ class ObservableData:
       - tuple(interval_idx, partition_index) if found. interval_idx may be None if all times in interval are to be calculated
       - None if no such interval/partition exists
     """
-    # find the interval and partition index whose corresponding time is closest to current_time without exceeding it by more than delay
-    # if self.calculation_intervals is None:
-    #   return None
-    # deviations: List[tuple[int, int, float]] = []  # (interval_idx, partition_index, deviation)
-    # for idx, (start, end) in enumerate(self.calculation_intervals):
-    #   partition_index_deviation_tuple = self._interval_partition_index(current_time, idx)
-    #   if partition_index_deviation_tuple is None:
-    #     continue  # current_time not in this interval
-    #   partition_index, deviation = partition_index_deviation_tuple
-    #   if can_already_calculated:
-    #     deviations.append((idx, partition_index, deviation))
-    #   else:
-    #     # only consider if not already calculated
-    #     if self.interval_partitions[idx][partition_index] is False:
-    #       deviations.append((idx, partition_index, deviation))
-    # if len(deviations) == 0:
-    #   return None
+
     deviations: List[tuple[int, int, float]] = []  # (interval_idx, partition_index, deviation)
     for idx, observable_interval in enumerate(self.calculation_intervals):
       partition_index_deviation_tuple = observable_interval._get_partition_deviation(current_time)
@@ -278,7 +201,7 @@ class ObservableData:
         # all times to be calculated
         deviations.append((idx, partition_index, deviation))
       else:
-        if observable_interval.partition_array[partition_index] is False:
+        if not observable_interval.partition_array[partition_index]:
           deviations.append((idx, partition_index, deviation))
     
     # pick the interval and partition with the smallest deviation
@@ -303,17 +226,7 @@ class ObservableData:
     if self.calculation_times is not None:
       if current_time in self.calculation_times_set:
         return True
-    
-    # check for uncalculated interval-time matching current time
-    # if self.intervals is not None:
-    #   # find closest interval partition index that has not yet been calculated
-    #   closest_tuple = self._find_closest_interval_partition_index(
-    #     current_time=current_time, 
-    #     can_already_calculated=False
-    #     )
-    #   if closest_tuple is not None:
-    #     best_interval_idx, partition_index = closest_tuple
-    #     return True
+
     if self.calculation_intervals is not None:
       # find closest interval partition index that has not yet been calculated
       for idx, observable_interval in enumerate(self.calculation_intervals):
@@ -327,7 +240,8 @@ class ObservableData:
           # all times to be calculated
           return True
         else:
-          if observable_interval.partition_array[partition_index] is False:
+          if not observable_interval.partition_array[partition_index]:
+            # logger.info("########################################################################################################################################################################################################################################################################################################################################################")
             return True
         
     

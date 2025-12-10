@@ -58,6 +58,11 @@ import warnings
 from pydantic import BaseModel, Field, field_validator, model_validator
 import yaml
 
+import logging
+# get logger
+logger = logging.getLogger("CONFIG_SCHEMA")
+
+
 # ---------- SIMULATION ----------
 
 class SimulationConfig(BaseModel):
@@ -288,6 +293,14 @@ class PulsesConfig(BaseModel):
     # TODO what would happen if multiple pulses are defined with same name?
     # TODO possibly add other pulse types and/or options later
     
+    @field_validator("gaussian_pulses", mode="before")
+    @classmethod
+    def coerce_none_to_missing(cls, v):
+        """Treat explicit 'null' as if the key was omitted."""
+        if v is None:
+            return {}
+        return v
+    
     # Warning if no pulses are defined
     @model_validator(mode="after")
     def check_at_least_one_pulse(self):
@@ -346,7 +359,8 @@ class InputConfigModel(BaseModel):
         # This is done here because it requires loading an external file
         if self.system.reference_molecule is not None:
             path_to_reference_molecules = "definitions/reference_molecules.yaml"
-            reference_molecules = yaml.safe_load(open(path_to_reference_molecules, "r"))
+            with open(path_to_reference_molecules, "r") as f:
+                reference_molecules = yaml.safe_load(f)
             if self.system.reference_molecule not in reference_molecules:
                 raise ValueError(
                     f"No default coordinates for reference molecule '{self.system.reference_molecule}' "
