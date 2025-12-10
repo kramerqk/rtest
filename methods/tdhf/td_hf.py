@@ -24,6 +24,9 @@ from methods.config.observable import ObservableCfg
 # from TDHF_Proto.modules import propagators
 # from TDHF_Proto.methods.tdhf import tdhf_config
 
+import logging
+# 1. Get Logger
+logger = logging.getLogger("TDHF")
 
 # import lib
 
@@ -103,19 +106,19 @@ def update_fock(
   for pulse in laser_pulses:
     match pulse.axis:
       case "x":
-        # print("matched x")
+        # logger.debug("matched x")
         total_laser_E_x += pulse.get_laserpulse(t)
       case "y":
-        # print("matched y")
+        # logger.debug("matched y")
         total_laser_E_y += pulse.get_laserpulse(t)
       case "z":
-        # print("matched z")
+        # logger.debug("matched z")
         total_laser_E_z += pulse.get_laserpulse(t)
         
-  # print energies such that we can see if htey are != 0 even if they are extremely small with high precision
-  # print(f"DEBUG: total_laser_E_x at time {t}: {total_laser_E_x:.10e}")
-  # print(f"DEBUG: total_laser_E_y at time {t}: {total_laser_E_y:.10e}")
-  # print(f"DEBUG: total_laser_E_z at time {t}: {total_laser_E_z:.10e}")
+  # logger.debug energies such that we can see if htey are != 0 even if they are extremely small with high precision
+  # logger.debug(f"DEBUG: total_laser_E_x at time {t}: {total_laser_E_x:.10e}")
+  # logger.debug(f"DEBUG: total_laser_E_y at time {t}: {total_laser_E_y:.10e}")
+  # logger.debug(f"DEBUG: total_laser_E_z at time {t}: {total_laser_E_z:.10e}")
 
 
   fock += -1.0 * total_laser_E_x * dipole_operator.mo_matrix[0, :, :]  # interaction along x-axis
@@ -215,7 +218,7 @@ def td_hf_simulation(ic : InputConfig):
     normalize=True,
     stem="density_initial",
   )
-  print("Wrote assets to", out_dir) """
+  logger.info("Wrote assets to", out_dir) """
 
   n_mo = mean_field.mo_coeff.shape[1]
 
@@ -297,20 +300,24 @@ def td_hf_simulation(ic : InputConfig):
         normalize=True,
         stem=f"density_diff_t{t:.2f}",
       )
-      print("Wrote assets to", out_dir) """
+      logger.info("Wrote assets to", out_dir) """
 
-    for observable in ic.observables:
-      match observable.observable_type:
+    for observable in ic.observables_data:
+      match observable.cfg.observable_type:
         case "induced_dipole":
-          if observable.calculation_interval is not None:
-            if (t_idx % observable.calculation_interval) != 0:
-              continue  # skip calculation if not at the right interval
+          if not observable.is_time_to_calculate(current_time=t):
+            # continue
+            pass
+          # if observable.is_time_to_calculate(current_time=t):
+          #   logger.info(f"Calculating induced dipole at time {t} a.u.")
           dipole_z = -1.0 * np.einsum("ij,ij->", dipole_operator.mo_matrix[2, :, :], np.real(dm))
           induced_dipole_z = dipole_z - dipole_operator.init_value
           # induced_dipole_z_decayed = induced_dipole_z * np.exp(-t / (cfg.time_frame * cfg.dt / 10))  # apply exponential decay to reduce noise in FT
           induced_dipole_z_decayed = induced_dipole_z * np.exp(
             -1.0 * 0.04 * t
           )  # apply exponential decay to reduce noise in FT (lifespan of excited state)
+          if observable.is_time_to_calculate(current_time=t):
+            observable.add_data_point(value=induced_dipole_z_decayed, time=t)
           observable_values.append((t, induced_dipole_z_decayed))
 
     get_field = True  # TODO make good data structure for observables (like a class or smth) so its cleaner to calculate and store
@@ -324,9 +331,12 @@ def td_hf_simulation(ic : InputConfig):
       # energy = np.einsum("ij,ji->", fock, dm).real maybve also work?
       energy = 0.5 * np.trace(hcore @ dm + fock @ dm) + mean_field.energy_nuc()
       if ic.verbosity > 0:
-        print(
-          "-> Time - %3f - Field - %3f - Dipole - %3f - Energy - %3f"
-          % (t, observable_values[-1][2], observable_values[-1][1], energy)
+        # logger.verbose(
+        #   "-> Time - %.3f - Field - %.3f - Dipole - %.3f - Energy - %.3f"
+        #   .format(t, observable_values[-1][2], observable_values[-1][1], energy)
+        # )
+        logger.debug_extra(
+          f"-> Time - {t:.3f} a.u. - Field - {observable_values[-1][2]:.3f} a.u. - Dipole - {observable_values[-1][1]:.3f} a.u. - Energy - {energy:.3f} a.u."
         )
 
   # FORUIER TRANSFORM OF DIPOLE SIGNAL TO GET ABSORPTION SPECTRUM

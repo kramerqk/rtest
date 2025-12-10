@@ -58,6 +58,11 @@ import warnings
 from pydantic import BaseModel, Field, field_validator, model_validator
 import yaml
 
+import logging
+# get logger
+logger = logging.getLogger("CONFIG_SCHEMA")
+
+
 # ---------- SIMULATION ----------
 
 class SimulationConfig(BaseModel):
@@ -133,14 +138,65 @@ class ObservableConfig(BaseModel):
     type: Literal["induced_dipole", "magnetic_moment"]
 
     # Default to 1 if not given
-    calculation_interval: int = 1
+    calculation_intervals: list[tuple[float, float]] | tuple[float, float] | None = None
+    calculation_delays: list[float] | float | None = None
+    calculation_times: list[float] | None = None
 
-    @field_validator("calculation_interval")
+    calculation_mode: Literal["all", "defined_times"] | None = None
+
+    @model_validator(mode="before")
+    def forbid_user_calculation_mode(cls, values):
+        if "calculation_mode" in values:
+            raise ValueError("observables.*.calculation_mode is computed internally; do not set it.")
+        return values
+
+    @field_validator("calculation_delays")
     @classmethod
-    def check_interval_positive(cls, v: int) -> int:
-        if v <= 0:
-            raise ValueError("observables.*.calculation_interval must be > 0")
-        return v
+    def check_delays(cls, delays: list[float] | float | None) -> list[float] | float:
+        if delays is None:
+            return delays
+        if isinstance(delays, list):
+            for i, delay in enumerate(delays):
+                if delay is None:
+                    delays[i] = 0.0
+                if delay < 0:
+                    raise ValueError("observables.*.calculation_delays must be float >= 0 or list of floats >= 0")
+        else:
+            if delays < 0:
+                raise ValueError("observables.*.calculation_delays must be float >= 0 or list of floats >= 0")
+        return delays
+    
+    @field_validator("calculation_intervals")
+    @classmethod
+    def check_intervals(cls, intervals: list[tuple[float, float]] | tuple[float, float] | None) -> list[tuple[float, float]] | None:
+        if intervals is None:
+            return intervals
+        if isinstance(intervals, tuple):
+            intervals = [intervals]
+        for interval in intervals:
+            if len(interval) != 2:
+                raise ValueError("Each observables.*.calculation_intervals entry must be a tuple of (start_time, end_time)")
+            if interval[0] >= interval[1]:
+                raise ValueError("In observables.*.calculation_intervals, start_time must be less than end_time")
+        return intervals
+    
+    @model_validator(mode="after")
+    def set_calculation_mode(self):
+        """
+        At least one of calculation_times, calculation_intervals, or calculation_delays must be provided.
+        If none are provided, default calculation_delays to 0.0 (calculate at all times).
+        """
+        if (self.calculation_intervals is None) and (self.calculation_delays is not None):
+            raise ValueError("observables.*.calculation_intervals must be provided if calculation_delays is provided. If you wish to calculate at all times, all calculation-time-options.")
+        if (
+            self.calculation_times is None
+            and self.calculation_intervals is None
+            and self.calculation_delays is None
+        ):
+            self.calculation_mode = "all"
+        else:
+            self.calculation_mode = "defined_times"
+        return self
 
 
 # ---------- PROPAGATION ----------
@@ -237,6 +293,14 @@ class PulsesConfig(BaseModel):
     # TODO what would happen if multiple pulses are defined with same name?
     # TODO possibly add other pulse types and/or options later
     
+    @field_validator("gaussian_pulses", mode="before")
+    @classmethod
+    def coerce_none_to_missing(cls, v):
+        """Treat explicit 'null' as if the key was omitted."""
+        if v is None:
+            return {}
+        return v
+    
     # Warning if no pulses are defined
     @model_validator(mode="after")
     def check_at_least_one_pulse(self):
@@ -295,11 +359,30 @@ class InputConfigModel(BaseModel):
         # This is done here because it requires loading an external file
         if self.system.reference_molecule is not None:
             path_to_reference_molecules = "definitions/reference_molecules.yaml"
-            reference_molecules = yaml.safe_load(open(path_to_reference_molecules, "r"))
+            with open(path_to_reference_molecules, "r") as f:
+                reference_molecules = yaml.safe_load(f)
             if self.system.reference_molecule not in reference_molecules:
                 raise ValueError(
                     f"No default coordinates for reference molecule '{self.system.reference_molecule}' "
                     f"found in '{path_to_reference_molecules}'."
                 )
+
+        # warning if calculation times/intervals lie outside of timeframe
+        timeframe = self.time.timeframe
+        for name, obs in self.observables.items():
+            if obs.calculation_times is not None:
+                for t in obs.calculation_times:
+                    if not (0.0 <= t <= timeframe):
+                        warnings.warn(
+                            f"Observable '{name}' has calculation_time {t} outside of simulation timeframe [0.0, {timeframe}].",
+                            UserWarning,
+                        )
+            if obs.calculation_intervals is not None:
+                for start, end in obs.calculation_intervals:
+                    if start < 0.0 or end > timeframe:
+                        warnings.warn(
+                            f"Observable '{name}' has calculation_interval ({start}, {end}) extending outside of simulation timeframe [0.0, {timeframe}].",
+                            UserWarning,
+                        )
 
         return self
