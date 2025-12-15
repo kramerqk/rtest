@@ -8,6 +8,8 @@ from pyscf import gto, scf
 import matplotlib.pyplot as plt
 from scipy.fft import fft, fftfreq
 
+from output.cubefile_generator import CubefileGenerator
+from rich.progress import track
 
 # TODO dont use sys path hack
 from pathlib import Path
@@ -285,7 +287,7 @@ def td_hf_simulation(ic : InputConfig):
 
   # TIME LOOP
 
-  for t_idx, t in enumerate(time):  # TODO fix dt issue
+  for t_idx, t in enumerate(track(time, description="[cyan]Propagating[/]")):  # TODO fix dt issue
     # PROPAGATE DM
     dm = propagators.runge_kutta_4(
       t=t,
