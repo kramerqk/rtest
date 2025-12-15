@@ -128,7 +128,7 @@ observables:
 
   # Example observable (names are arbitrary)
   observable_1:
-    type: "induced_dipole"
+    type: "induced_dipole_z"
     # Optional: specific calculation intervals. tuple or list of tuples (start_time, end_time)
     calculation_intervals: Null
     # Optional: specific calculation delays. float or list of floats

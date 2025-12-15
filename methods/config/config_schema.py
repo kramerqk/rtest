@@ -135,7 +135,12 @@ class TimeConfig(BaseModel):
 
 class ObservableConfig(BaseModel):
     # Allowed types
-    type: Literal["induced_dipole", "magnetic_moment"]
+    type: Literal[
+        "induced_dipole_x", 
+        "induced_dipole_y", 
+        "induced_dipole_z", 
+        "magnetic_moment",
+        ]
 
     # Default to 1 if not given
     calculation_intervals: list[tuple[float, float]] | tuple[float, float] | None = None

@@ -51,13 +51,25 @@ class Operator:
     self.ao_matrix = ao_matrix
 
 
-class DipoleOperator(Operator):
+class DipoleOperator:
   """Operator that also has an init value attribute"""
 
-  def __init__(self, mo_matrix=None, ao_matrix=None, init_value=None):
-    super().__init__(mo_matrix=mo_matrix, ao_matrix=ao_matrix)
-    self.init_value = init_value
+  def __init__(self, operator: Operator, init_values: list[float] = None):
+    self.operator = operator
+    self.init_values = init_values
 
+class CalculationGlobals:
+  hcore: np.ndarray
+  eri_mo: np.ndarray
+  dipole_operator: DipoleOperator
+  laser_pulses: List[Pulse]
+  def __init__(self):
+    self.hcore = None
+    self.eri_mo = None
+    self.dipole_operator = None
+    self.laser_pulses = None
+
+calculation_globals = CalculationGlobals()
 
 def update_fock(
   hcore: np.ndarray, 
@@ -121,9 +133,9 @@ def update_fock(
   # logger.debug(f"DEBUG: total_laser_E_z at time {t}: {total_laser_E_z:.10e}")
 
 
-  fock += -1.0 * total_laser_E_x * dipole_operator.mo_matrix[0, :, :]  # interaction along x-axis
-  fock += -1.0 * total_laser_E_y * dipole_operator.mo_matrix[1, :, :]  # interaction along y-axis
-  fock += -1.0 * total_laser_E_z * dipole_operator.mo_matrix[2, :, :]  # interaction along z-axis
+  fock += -1.0 * total_laser_E_x * dipole_operator.operator.mo_matrix[0, :, :]  # interaction along x-axis
+  fock += -1.0 * total_laser_E_y * dipole_operator.operator.mo_matrix[1, :, :]  # interaction along y-axis
+  fock += -1.0 * total_laser_E_z * dipole_operator.operator.mo_matrix[2, :, :]  # interaction along z-axis
 
   return fock
 
@@ -239,18 +251,31 @@ def td_hf_simulation(ic : InputConfig):
   # for observable in cfg.observables:
   #   match observable.name:
   #     case "induced_dipole":
-  _dipole_operator_ao = mol.intor("int1e_r")  # (3, nao, nao)
-  _dipole_operator_mo = np.einsum(
-    "xab,ap,bq->xpq",
-    _dipole_operator_ao,
-    mean_field.mo_coeff,
-    mean_field.mo_coeff,
-    optimize="optimal",
-  )
-  _initial_dipole_value_z = -1.0 * np.einsum("ij,ij->", _dipole_operator_mo[2, :, :], dm0)
-  dipole_operator = DipoleOperator(
-    mo_matrix=_dipole_operator_mo, init_value=_initial_dipole_value_z
-  )
+  calc_spectrum = True
+  if calc_spectrum or any(
+    observable.cfg.observable_type.startswith("induced_dipole") for observable in ic.observables_data
+  ):
+    # calculate dipole operator matrix in MO basis
+    pass
+    _dipole_operator_ao = mol.intor("int1e_r")  # (3, nao, nao)
+    _dipole_operator_mo = np.einsum(
+      "xab,ap,bq->xpq",
+      _dipole_operator_ao,
+      mean_field.mo_coeff,
+      mean_field.mo_coeff,
+      optimize="optimal",
+    )
+    _operator_for_dipoles = Operator(mo_matrix=_dipole_operator_mo)
+    # store initial dipole value
+    dipoles_operator = DipoleOperator(
+      operator=_operator_for_dipoles, 
+      init_values=[
+        -1.0 * np.einsum("ij,ij->", _dipole_operator_mo[0, :, :], dm0),
+        -1.0 * np.einsum("ij,ij->", _dipole_operator_mo[1, :, :], dm0),
+        -1.0 * np.einsum("ij,ij->", _dipole_operator_mo[2, :, :], dm0),
+      ]
+    )
+    calculation_globals.dipole_operator = dipoles_operator
 
   # DEF TIME ARRAY
 
@@ -270,7 +295,7 @@ def td_hf_simulation(ic : InputConfig):
       kwargs={
         "hcore": hcore,
         "eri_mo": eri_mo,
-        "dipole_operator": dipole_operator,
+        "dipole_operator": dipoles_operator,
         "laser_pulses": ic.pulses,
       },
     )
@@ -278,7 +303,7 @@ def td_hf_simulation(ic : InputConfig):
       hcore=hcore,
       eri_mo=eri_mo,
       dm=dm,
-      dipole_operator=dipole_operator,
+      dipole_operator=calculation_globals.dipole_operator,
       laser_pulses=ic.pulses,
       t=t,
     )
@@ -301,24 +326,24 @@ def td_hf_simulation(ic : InputConfig):
         stem=f"density_diff_t{t:.2f}",
       )
       logger.info("Wrote assets to", out_dir) """
-
+    calculatespecrum = True
     for observable in ic.observables_data:
       match observable.cfg.observable_type:
-        case "induced_dipole":
+        # case type starts with induced_dipole
+        case "induced_dipole_x" | "induced_dipole_y" | "induced_dipole_z":
+          axis = observable.cfg.observable_type[-1]  # get x/y/z
+          axis_map = {"x": 0, "y": 1, "z": 2}
           if not observable.is_time_to_calculate(current_time=t):
-            # continue
-            pass
-          # if observable.is_time_to_calculate(current_time=t):
-          #   logger.info(f"Calculating induced dipole at time {t} a.u.")
-          dipole_z = -1.0 * np.einsum("ij,ij->", dipole_operator.mo_matrix[2, :, :], np.real(dm))
-          induced_dipole_z = dipole_z - dipole_operator.init_value
+            continue
+          dipole_along_axis = -1.0 * np.einsum("ij,ij->", calculation_globals.dipole_operator.operator.mo_matrix[axis_map[axis], :, :], np.real(dm))
+          induced_dipole_along_axis = dipole_along_axis - calculation_globals.dipole_operator.init_values[axis_map[axis]]
           # induced_dipole_z_decayed = induced_dipole_z * np.exp(-t / (cfg.time_frame * cfg.dt / 10))  # apply exponential decay to reduce noise in FT
-          induced_dipole_z_decayed = induced_dipole_z * np.exp(
+          induced_dipole_along_axis_decayed = induced_dipole_along_axis * np.exp(
             -1.0 * 0.04 * t
           )  # apply exponential decay to reduce noise in FT (lifespan of excited state)
           if observable.is_time_to_calculate(current_time=t):
-            observable.add_data_point(value=induced_dipole_z_decayed, time=t)
-          observable_values.append((t, induced_dipole_z_decayed))
+            observable.add_data_point(value=induced_dipole_along_axis_decayed, time=t)
+          observable_values.append((t, induced_dipole_along_axis_decayed))
 
     get_field = True  # TODO make good data structure for observables (like a class or smth) so its cleaner to calculate and store
 

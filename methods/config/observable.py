@@ -10,7 +10,12 @@ class ObservableCfg:
   def __init__(
     self, 
     user_name: str,
-    observable_type: str,
+    observable_type: Literal[
+        "induced_dipole_x",
+        "induced_dipole_y",
+        "induced_dipole_z",
+        "magnetic_moment",
+    ],
     calculation_mode: Literal["all", "defined_times"], # set in validation
     calculation_delays: List[float] | float,
     calculation_intervals: List[tuple[float, float]] | None = None,
