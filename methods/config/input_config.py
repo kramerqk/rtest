@@ -20,7 +20,9 @@ class InputConfig:
   dt: float | None
   timeframe: float | None
   pulses: list[Pulse] | None
-  observables_data: list[ObservableData] | None
+  observable_cfgs: list[ObservableCfg] | None
+  # observables_data: list[ObservableData] | None
+  calculate_absorption_spectrum: bool | None
   # eom: str
   propagation_method: str | None
   save: bool | None
@@ -44,7 +46,9 @@ class InputConfig:
     self.dt = None
     self.timeframe = None
     self.pulses = []
-    self.observables_data = []
+    self.observable_cfgs = []
+    # self.observables_data = []
+    self.calculate_absorption_spectrum = None
     # self.eom = None
     self.propagation_method = None
     self.save = False
@@ -116,10 +120,14 @@ class InputConfig:
         axis=pulse.axis,
       )
       self.pulses.append(pulse_i)
+      
+    # Analysis
+
+    self.calculate_absorption_spectrum = model.analysis.calculate_absorption_spectrum
 
     # Observables
-    self.observables_data = []
-    for obs_key, observable in model.observables.items():
+    # self.observables_data = []
+    for obs_key, observable in model.analysis.observables.items():
       observable_i_cfg = ObservableCfg(
         user_name=obs_key,
         observable_type=observable.type,
@@ -128,10 +136,11 @@ class InputConfig:
         calculation_intervals=observable.calculation_intervals,
         calculation_times=observable.calculation_times,
       )
+      self.observable_cfgs.append(observable_i_cfg)
       observable_i = ObservableData(
         cfg=observable_i_cfg,
       )
-      self.observables_data.append(observable_i)
+      # self.observables_data.append(observable_i)
 
     # Equation of motion
     # self.eom = model.equation_of_motion

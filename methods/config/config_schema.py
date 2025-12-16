@@ -203,6 +203,9 @@ class ObservableConfig(BaseModel):
             self.calculation_mode = "defined_times"
         return self
 
+class AnalysisConfig(BaseModel):
+    calculate_absorption_spectrum: Optional[bool] = None
+    observables: Dict[str, ObservableConfig] = Field(default_factory=dict)
 
 # ---------- PROPAGATION ----------
 
@@ -274,13 +277,15 @@ class GaussianLaserPulse(BaseModel):
     standard_deviation: float = 0.2
 
     timing: float
-    axis: str  # you could restrict to Literal["x", "y", "z"] if you want
+    # axis that can be None
+    axis: Optional[str] = None
+    # axis: str  # you could restrict to Literal["x", "y", "z"] if you want
 
     @field_validator("axis")
     @classmethod
     def axis_not_empty(cls, v: str) -> str:
-        if not v:
-            raise ValueError("laser pulse axis cannot be empty")
+        # if not v:
+        #     raise ValueError("laser pulse axis cannot be empty")
         return v
 
 
@@ -341,12 +346,67 @@ class InputConfigModel(BaseModel):
     
     # not required sections
     laser: LaserConfig = Field(default_factory=LaserConfig)
-    observables: Dict[str, ObservableConfig] = Field(default_factory=dict)
+    # observables: Dict[str, ObservableConfig] = Field(default_factory=dict)
+    analysis: AnalysisConfig = Field(default_factory=AnalysisConfig)
     propagation: PropagationConfig = Field(default_factory=PropagationConfig)
 
     # validation across sections
     @model_validator(mode="after")
     def check_observables_and_reference_molecule(self):
+        
+        # Error if calculate_absorption_spectrum is True but any axis is not None
+        if self.analysis.calculate_absorption_spectrum is True:
+            for pulse_dict in [
+                self.laser.pulses.gaussian_pulses,
+                # TODO add other pulse types here when implemented
+            ]:
+                for pulse_name, pulse in pulse_dict.items():
+                    if pulse.axis is not None:
+                        raise ValueError(
+                            f"Cannot calculate absorption spectrum with laser pulse '{pulse_name}' "
+                            f"having axis defined as {pulse.axis!r}. "
+                            f"Set pulse-axes to Null to calculate absorption spectrum."
+                        )
+        
+        # Error if calculate_absorption_spectrum is True but no pulses are defined
+        if self.analysis.calculate_absorption_spectrum is True:
+            total_pulses = sum(
+                len(pulse_dict)
+                for pulse_dict in [
+                    self.laser.pulses.gaussian_pulses,
+                    # TODO add other pulse types here when implemented
+                ]
+            )
+            if total_pulses == 0:
+                raise ValueError(
+                    "Cannot calculate absorption spectrum when no laser pulses are defined."
+                )
+        
+        # Error if calculate_absorption_spectrum is False but any pulse axes are None
+        if self.analysis.calculate_absorption_spectrum is False:
+            for pulse_dict in [
+                self.laser.pulses.gaussian_pulses,
+                # TODO add other pulse types here when implemented
+            ]:
+                for pulse_name, pulse in pulse_dict.items():
+                    if pulse.axis is None:
+                        raise ValueError(
+                            f"Cannot have laser pulse '{pulse_name}' with axis set to Null "
+                            f"when not calculating absorption spectrum. "
+                            f"Set 'analysis.calculate_absorption_spectrum' to True or provide a specific axis."
+                        )
+        
+        # Resolve default for calculate_absorption_spectrum
+        if self.analysis.calculate_absorption_spectrum is None:
+            # Check if any pulses are defined
+            total_pulses = sum(
+                len(pulse_dict)
+                for pulse_dict in [
+                    self.laser.pulses.gaussian_pulses,
+                    # TODO add other pulse types here when implemented
+                ]
+            )
+            self.analysis.calculate_absorption_spectrum = (total_pulses > 0)
 
         # Ensure observables have unique 'type' (no duplicates)
         seen_types: dict[str, str] = {}

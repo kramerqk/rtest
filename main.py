@@ -17,22 +17,12 @@ if __name__ == "__main__":
   logger.info(f"Starting simulation. Method: [bold cyan]{ic.simulation_method}[/]", extra={"markup": True})
   match ic.simulation_method:
     case "hf":
-      result = td_hf_simulation(ic)
+      results = td_hf_simulation(ic)
     case "dft":
-      result = td_dft_simulation(ic)
+      results = td_dft_simulation(ic)
     case _:
       raise ValueError(f"Unknown simulation method: {ic.simulation_method}. Expected 'hf' or 'dft'.")
 
-  # TODO: Implement general plotter
-  # plotter = Plotter()
-  # """
-  #   The 'result' dictionary has the following structure
-  #   where the 'v1', ... are the calculated values
-  #   {
-  #       induced_dipole: [v1, v2, v3, ...],
-  #       energy: [...]
-  #   }
-  #   """
-  # #for observable in result:
-  # #  plotter.plot_observable(observable, result[observable], ic)
+  #plotter = Plotter(results) # results is list of one SimulationResult per run
+
 

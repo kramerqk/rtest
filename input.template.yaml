@@ -102,39 +102,67 @@ laser:
       # Example pulse (names are arbitrary)
       pulse_1:
         timing: 0.0
-        axis: "z"
+        # axis: "x"
+        axis: Null # 
         intensity: 2e-5
         center: 0.0
         standard_deviation: 0.2
+      # pulse_2: # TODO idea: probe pulse pulse_1 and calculate absorption spectrum of pulse_2
+      # using calculate_abosrption_spectrum: ["pulse_2"] with 3 simulations running with pulse_2
+      # in x, y and z direction separately and pulse_1 staying the same to get the complex polatizability tensor 
+      #   timing: 100.0
+      #   axis: Null
+      #   intensity: 1e-5
+      #   center: 0.0
+      #   standard_deviation: 0.5
 
 
-###################################
-# OBSERVABLES (optional)
-###################################
-# Each observable must choose a unique type. Duplicate types are not allowed.
-observables:
-  # An observable definition consists of the following parameters:
+analysis:
+
+  # calculate_abosrption_spectrum (optional, default: True if any pulse is defined, else False):
+  # Whether to calculate the absorption spectrum after the simulation. 
   # 
-  # Required:
-  #   - type : string
-  #     allowed values:
-  #         * induced_dipole
-  #         * magnetic_moment
-  # Optional:
-  #   - calculation_intervals : list or list of lists [start_time, end_time] (default = entire timeframe)
-  #   - calculation_delays    : float or list of floats (default = 0.0, calculate at every simulated time)
-  #   - calculation_times     : list of floats, specific times to calculate (default = None)
+  # Calculation is based on the internally calculated induced dipole moment.
+  # No induced dipole observable analysis is required to be defined for this to work.
+  # 
+  # Allowed values:
+  #   * 1 or True
+  #   * 0 or False
+  #
+  # For now, all pulses will be done once each in x, y and z direction 
+  # in separate simulations to get the full polarizability tensor.
+  # TODO plans for pump-probing
+  calculate_abosrption_spectrum: True
+  # Then we do tdhf(input_config) which calls "tdhf_simulation(ic, output_config) -> output_config" 3 times and then returns
+  # an overall output_config with the actualy full results and this can be given to plotter and results_saver etc.
+  
+  ###################################
+  # OBSERVABLES (optional)
+  ###################################
+  # Each observable must choose a unique type. Duplicate types are not allowed.
+  observables:
+    # An observable definition consists of the following parameters:
+    # 
+    # Required:
+    #   - type : string
+    #     allowed values:
+    #         * induced_dipole
+    #         * magnetic_moment
+    # Optional:
+    #   - calculation_intervals : list or list of lists [start_time, end_time] (default = entire timeframe)
+    #   - calculation_delays    : float or list of floats (default = 0.0, calculate at every simulated time)
+    #   - calculation_times     : list of floats, specific times to calculate (default = None)
 
 
-  # Example observable (names are arbitrary)
-  observable_1:
-    type: "induced_dipole_z"
-    # Optional: specific calculation intervals. tuple or list of tuples (start_time, end_time)
-    calculation_intervals: Null
-    # Optional: specific calculation delays. float or list of floats
-    calculation_delays: Null
-    # Optional: specific calculation times
-    calculation_times: Null
+    # Example observable (names are arbitrary)
+    observable_1:
+      type: "induced_dipole_z"
+      # Optional: specific calculation intervals. tuple or list of tuples (start_time, end_time)
+      calculation_intervals: Null
+      # Optional: specific calculation delays. float or list of floats
+      calculation_delays: Null
+      # Optional: specific calculation times
+      calculation_times: Null
     
 
 

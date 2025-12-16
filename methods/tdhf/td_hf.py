@@ -1,4 +1,5 @@
 #!/usr/bin/env python
+import copy
 from typing import List
 import numpy as np
 
@@ -21,7 +22,7 @@ from modules import propagators  # import the module
 #from visualization.threejs_dm import visualize_density_threejs
 from methods.config.input_config import InputConfig
 from methods.config.pulse import Pulse
-from methods.config.observable import ObservableCfg
+from methods.config.observable import ObservableCfg, ObservableData
 
 # from TDHF_Proto.modules import propagators
 # from TDHF_Proto.methods.tdhf import tdhf_config
@@ -72,6 +73,11 @@ class CalculationGlobals:
     self.laser_pulses = None
 
 calculation_globals = CalculationGlobals()
+
+class SimulationResults:
+  def __init__(self, input_config: InputConfig = None, observable_datas: List[ObservableData] = []):
+    self.input_config = input_config
+    self.observable_datas = observable_datas
 
 def update_fock(
   hcore: np.ndarray, 
@@ -187,13 +193,18 @@ def dm_differential_eq_from_EOM(t, dm, *args, **kwargs):
 
   return dm_dt
 
-def td_hf_simulation(ic : InputConfig):
+def td_hf_simulation(ic : InputConfig) -> SimulationResults:
   """Time-Dependent Hartree-Fock Simulation for H2 molecule under a Gaussian laser pulse
   Args:
     dt (float): time step in atomic units
     time_frame (int): number of time steps
   Returns:
   """
+  
+  observable_datas: List[ObservableData] = [
+    ObservableData(cfg=observable_cfg) for observable_cfg in ic.observable_cfgs
+  ]
+  
   # DEFINE MOLECULE
 
   mol = gto.Mole()  # NOTE: Gaussian Type Orbitals
@@ -253,9 +264,9 @@ def td_hf_simulation(ic : InputConfig):
   # for observable in cfg.observables:
   #   match observable.name:
   #     case "induced_dipole":
-  calc_spectrum = True
-  if calc_spectrum or any(
-    observable.cfg.observable_type.startswith("induced_dipole") for observable in ic.observables_data
+  # calc_spectrum = True
+  if ic.calculate_absorption_spectrum or any(
+    observable.observable_type.startswith("induced_dipole") for observable in ic.observable_cfgs
   ):
     # calculate dipole operator matrix in MO basis
     pass
@@ -329,7 +340,7 @@ def td_hf_simulation(ic : InputConfig):
       )
       logger.info("Wrote assets to", out_dir) """
     calculatespecrum = True
-    for observable in ic.observables_data:
+    for observable in observable_datas:
       match observable.cfg.observable_type:
         # case type starts with induced_dipole
         case "induced_dipole_x" | "induced_dipole_y" | "induced_dipole_z":
@@ -365,6 +376,39 @@ def td_hf_simulation(ic : InputConfig):
         logger.debug_extra(
           f"-> Time - {t:.3f} a.u. - Field - {observable_values[-1][2]:.3f} a.u. - Dipole - {observable_values[-1][1]:.3f} a.u. - Energy - {energy:.3f} a.u."
         )
+  
+  # TODO create and fill return object
+  # copy ic to save in results
+  ic_copy = copy.deepcopy(ic)
+  results = SimulationResults(
+    input_config=ic_copy,
+    observable_datas=observable_datas,
+  )
+  return results
+  
+
+def tdhf(ic: InputConfig) -> List[SimulationResults]:
+  """Time-Dependent Hartree-Fock main function
+  Args:
+    ic (InputConfig): Input configuration for the TDHF simulation
+  Returns:
+  """
+  
+  # run 3 simulations if calc_spectrum is true
+  if ic.calculate_absorption_spectrum:
+    ic_copy = copy.deepcopy(ic)
+    results = []
+    for axis in ["x", "y", "z"]:
+      # make all pulses linearly polarized along axis
+      for pulse in ic_copy.pulses:
+        pulse.axis = axis
+      logger.info(f"Running TDHF simulation with laser pulses polarized "
+                  f"along {axis}-axis for absorption spectrum calculation.")
+      results.append(td_hf_simulation(ic_copy))
+  else:
+    results = [td_hf_simulation(ic)]
+  
+  return results
 
   # FORUIER TRANSFORM OF DIPOLE SIGNAL TO GET ABSORPTION SPECTRUM
 
