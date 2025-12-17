@@ -16,3 +16,6 @@ input.yaml
 
 # ignore venv
 .venv/
+
+# ignore Code explanation
+code_explanation.md
