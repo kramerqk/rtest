@@ -155,6 +155,9 @@ def td_dft_simulation(input_config):
 
   frame_counter = 0
 
+  #save original mean field object for later use in LR-TDDFT comparison
+  original_mean_field = mean_field
+
   # Main time propagation loop
   for t in time:
     # Propagate density matrix using RK4
@@ -206,13 +209,13 @@ def td_dft_simulation(input_config):
     cubefile_gen.write_metadata()
 
   #debug using plot:
-  LR_comparision(results, input_config, mean_field)
+  LR_comparision(results, input_config, original_mean_field)
   return results
 
-def LR_comparision(results, input_config, mean_field, lr_energies=None):
+def LR_comparision(results, input_config, original_mean_field, lr_energies=None):
   """Compare RT-TDDFT results with Linear Response TDDFT results."""
   print("Calculating LR-TDDFT excitation energies for comparison...")
-  td = tdscf.TDDFT(mean_field)  # or TDDFT(mean_field)
+  td = tdscf.TDDFT(original_mean_field)  # or TDDFT(mean_field)
   td.nstates = 10  # number of excited states to compute
   td.kernel()  # runs LR-TDDFT
   lr_energies = np.real(td.e)*27.2114  # convert to eV
@@ -223,30 +226,16 @@ def plot_dft_results(results, input_config, lr_energies=None):
     dipoles = np.asarray(results.get("induced_dipole"))
     fields = np.asarray(results.get("field"))
 
-    ha_to_ev = 27.
-    
-    
-
-
-    dt = float(getattr(input_config, "dt", 1.0))
+    ha_to_ev = 27.2114  # Hartree to eV conversion factor
+    speed_of_light_au = 137.03599908410834  # speed of light in atomic units
     nt = len(time)
 
-    induced_w = fft(dipoles)[1:nt//2]
+    induced_dipole = fft(dipoles)[1:nt//2]
+    field_w = fft(fields)[1:nt//2]  # z-component of the field
+    w = (fftfreq(n=nt))[1 : nt // 2] * ((2 * np.pi) / input_config.dt)  # angular frequency
 
-    # Remove DC offset
-    dipoles = dipoles - np.mean(dipoles)
+    spec = ((4.0 * w * np.pi) / speed_of_light_au) * np.imag(induced_dipole / field_w)
 
-    # Damping (important for linewidths)
-    gamma = 0.04
-    dipoles_damped = dipoles * np.exp(-gamma * time)
-
-    induced_w = fft(dipoles_damped)[1:nt//2]
-    w = 2 * np.pi * fftfreq(n=nt, d=dt)[1:nt//2]
-
-    # RT-TDDFT absorption spectrum (up to prefactor)
-    spec = -w * np.imag(induced_w)
-    spec = spec / np.max(np.abs(spec))  # normalize
-    energy_ev = w * ha_to_ev
 
     
     fig, axes = plt.subplots(2, 1, figsize=(10, 6))
@@ -255,8 +244,7 @@ def plot_dft_results(results, input_config, lr_energies=None):
     axes[0].set_ylabel("induced dipole / a.u.")
 
     max_idx = min(100, len(w))
-    axes[1].plot(energy_ev[:max_idx], spec[:max_idx])
-    axes[1].set_xlim(0, 50)  # 0–50 eV typical for molecular UV/visible
+    axes[1].plot(w[:max_idx] * ha_to_ev, spec[:max_idx])
     axes[1].set_xlabel("energy / eV")
     axes[1].set_ylabel("relative intensity / arb. unit")
 
