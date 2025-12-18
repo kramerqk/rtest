@@ -59,6 +59,9 @@ class DipoleOperator(Operator):
     super().__init__(mo_matrix=mo_matrix, ao_matrix=ao_matrix)
     self.init_value = init_value
 
+def mo_to_ao_dm(rt, dm_mo):
+  C = rt.mo_coeff
+  return C @ dm_mo @ C.T.conj()
 
 def update_fock(
   hcore: np.ndarray, 
@@ -66,7 +69,9 @@ def update_fock(
   dm: np.ndarray, 
   dipole_operator: DipoleOperator, 
   laser_pulses: List[Pulse], 
-  t: float
+  t: float,
+  mean_field,
+  DFT: bool
   ) -> np.ndarray:
   """
   Docstring for update_fock
@@ -86,19 +91,30 @@ def update_fock(
   :return: Updated Fock matrix: F[p,q] = <p|F|q>
   :rtype: np.ndarray
   """
-  
-  # CALCULATE FOCK FROM CURRENT (at time t) DM
+  if DFT:
+    # For DFT, we need to calculate the effective potential V_eff from the density matrix
+    # Convert dm from MO to AO basis
+    dm_ao = mo_to_ao_dm(mean_field, dm_mo=dm)
+    # Get V_eff in AO basis
+    veff_ao = mean_field.get_veff(dm=dm_ao)
+    # Convert V_eff back to MO basis
+    veff_mo = np.einsum("ab,ap,bq->pq", veff_ao, mean_field.mo_coeff, mean_field.mo_coeff, optimize="optimal")
+    # Construct Fock matrix
+    fock = np.array(hcore, dtype="complex")
+    fock += veff_mo
+  else:
+    # CALCULATE FOCK FROM CURRENT (at time t) DM
 
-  # add hcore (depends on basis functions only)
-  fock = np.array(hcore, dtype="complex")  # TODO make global so reuse memory
-  # add Coulomb term
-  fock += np.einsum("pqrs,pq->rs", eri_mo, dm)
-  # add Exchange term
-  fock -= 0.5 * np.einsum("prqs,pq->rs", eri_mo, dm)
-  # add Laser interaction
-  # (add dipole operator matrix, because H with electric field is
-  # H_old + E(t)*mu which, when expressed in basis form, is
-  # F = H_old_matrix - E(t)*mu_matrix)
+    # add hcore (depends on basis functions only)
+    fock = np.array(hcore, dtype="complex")  # TODO make global so reuse memory
+    # add Coulomb term
+    fock += np.einsum("pqrs,pq->rs", eri_mo, dm)
+    # add Exchange term
+    fock -= 0.5 * np.einsum("prqs,pq->rs", eri_mo, dm)
+    # add Laser interaction
+    # (add dipole operator matrix, because H with electric field is
+    # H_old + E(t)*mu which, when expressed in basis form, is
+    # F = H_old_matrix - E(t)*mu_matrix)
 
   # CALC LASER FIELD INTENSITY AT TIME T
   total_laser_E_x = 0.0
@@ -132,7 +148,7 @@ def update_fock(
 # DEF FOCK-DM COMMUTATOR FUNCTION
 
 
-def dm_differential_eq_from_EOM(t, dm, *args, **kwargs):
+def dm_differential_eq_from_EOM(t, dm, mean_field, DFT, *args, **kwargs):
   """
   Updates Fock, calculates dm/dt using new fock. This can be used by propagator to propagate dm.
   """
@@ -156,6 +172,8 @@ def dm_differential_eq_from_EOM(t, dm, *args, **kwargs):
     dipole_operator=dipole_operator,
     laser_pulses=laser_pulses,
     t=t,
+    mean_field =mean_field,
+    DFT=DFT
   )
 
   if fock is None:
@@ -181,6 +199,11 @@ def td_hf_simulation(ic : InputConfig):
     time_frame (int): number of time steps
   Returns:
   """
+  # Setup Simulation method using von neumann equation:
+  #if true -> use DFT, else HF
+  #DFT = ic.use_DFT
+  DFT = False
+
   # DEFINE MOLECULE
 
   mol = gto.Mole()  # NOTE: Gaussian Type Orbitals
@@ -272,6 +295,8 @@ def td_hf_simulation(ic : InputConfig):
       kwargs={
         "hcore": hcore,
         "eri_mo": eri_mo,
+        "mean_field": mean_field,
+        "DFT": DFT,
         "dipole_operator": dipole_operator,
         "laser_pulses": ic.pulses,
       },
@@ -283,6 +308,8 @@ def td_hf_simulation(ic : InputConfig):
       dipole_operator=dipole_operator,
       laser_pulses=ic.pulses,
       t=t,
+      mean_field=mean_field,
+      DFT=DFT
     )
 
     """
