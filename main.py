@@ -16,12 +16,12 @@ if __name__ == "__main__":
   
   logger.info(f"Starting simulation. Method: [bold cyan]{ic.simulation_method}[/]", extra={"markup": True})
   match ic.simulation_method:
-    case "hf":
+    case "hf" | "dft":
       result = td_hf_simulation(ic)
-    case "dft":
+    case "dft_not_von_neumann":
       result = td_dft_simulation(ic)
     case _:
-      raise ValueError(f"Unknown simulation method: {ic.simulation_method}. Expected 'hf' or 'dft'.")
+      raise ValueError(f"Unknown simulation method: {ic.simulation_method}. Expected 'hf', 'dft', or 'dft_not_von_neumann'.")
 
   # TODO: Implement general plotter
   # plotter = Plotter()

@@ -28,22 +28,6 @@ from methods.config.observable import ObservableCfg
 import logging
 # 1. Get Logger
 logger = logging.getLogger("TDHF")
-
-# import lib
-
-# my_settings = td_hf.SettingClasses.Settings(
-#   dt=0.01,
-#   observables=[
-#     td_hf.SettingClasses.ObservableCfg(
-#       name="induced_dipole",
-#       time_between_calculations=td_hf.Operator(ao_matrix=np.eye(2)),
-#     )
-#   ]
-# )
-
-# td_hf_simulation(settings=lib.Settings(dt=0.01,))
-
-
 class Operator:
   def __init__(self, mo_matrix=None, ao_matrix=None):
     if mo_matrix is None and ao_matrix is None:
@@ -202,8 +186,11 @@ def td_hf_simulation(ic : InputConfig):
   # Setup Simulation method using von neumann equation:
   #if true -> use DFT, else HF
   #DFT = ic.use_DFT
-  DFT = False
-
+  if ic.simulation_method == "dft":
+    DFT = True
+  else:
+    DFT = False
+    
   # DEFINE MOLECULE
 
   mol = gto.Mole()  # NOTE: Gaussian Type Orbitals
