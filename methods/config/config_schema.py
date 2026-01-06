@@ -278,14 +278,14 @@ class GaussianLaserPulse(BaseModel):
 
     timing: float
     # axis that can be None
-    axis: Optional[str] = None
+    axis: str = Literal["x", "y", "z"]
     # axis: str  # you could restrict to Literal["x", "y", "z"] if you want
 
     @field_validator("axis")
     @classmethod
     def axis_not_empty(cls, v: str) -> str:
-        # if not v:
-        #     raise ValueError("laser pulse axis cannot be empty")
+        if not v:
+            raise ValueError("laser pulse axis cannot be empty")
         return v
 
 
@@ -354,21 +354,7 @@ class InputConfigModel(BaseModel):
     @model_validator(mode="after")
     def check_observables_and_reference_molecule(self):
         
-        # Error if calculate_absorption_spectrum is True but any axis is not None
-        if self.analysis.calculate_absorption_spectrum is True:
-            for pulse_dict in [
-                self.laser.pulses.gaussian_pulses,
-                # TODO add other pulse types here when implemented
-            ]:
-                for pulse_name, pulse in pulse_dict.items():
-                    if pulse.axis is not None:
-                        raise ValueError(
-                            f"Cannot calculate absorption spectrum with laser pulse '{pulse_name}' "
-                            f"having axis defined as {pulse.axis!r}. "
-                            f"Set pulse-axes to Null to calculate absorption spectrum."
-                        )
-        
-        # Error if calculate_absorption_spectrum is True but no pulses are defined
+        # Warning if calculate_absorption_spectrum is True but no pulses are defined
         if self.analysis.calculate_absorption_spectrum is True:
             total_pulses = sum(
                 len(pulse_dict)
@@ -378,23 +364,10 @@ class InputConfigModel(BaseModel):
                 ]
             )
             if total_pulses == 0:
-                raise ValueError(
-                    "Cannot calculate absorption spectrum when no laser pulses are defined."
+                warnings.warn(
+                    "analysis.calculate_absorption_spectrum is True but no laser pulses are defined. ",
+                    UserWarning,
                 )
-        
-        # Error if calculate_absorption_spectrum is False but any pulse axes are None
-        if self.analysis.calculate_absorption_spectrum is False:
-            for pulse_dict in [
-                self.laser.pulses.gaussian_pulses,
-                # TODO add other pulse types here when implemented
-            ]:
-                for pulse_name, pulse in pulse_dict.items():
-                    if pulse.axis is None:
-                        raise ValueError(
-                            f"Cannot have laser pulse '{pulse_name}' with axis set to Null "
-                            f"when not calculating absorption spectrum. "
-                            f"Set 'analysis.calculate_absorption_spectrum' to True or provide a specific axis."
-                        )
         
         # Resolve default for calculate_absorption_spectrum
         if self.analysis.calculate_absorption_spectrum is None:
@@ -410,7 +383,7 @@ class InputConfigModel(BaseModel):
 
         # Ensure observables have unique 'type' (no duplicates)
         seen_types: dict[str, str] = {}
-        for name, obs in self.observables.items():
+        for name, obs in self.analysis.observables.items():
             if obs.type in seen_types:
                 first = seen_types[obs.type]
                 raise ValueError(
@@ -434,7 +407,7 @@ class InputConfigModel(BaseModel):
 
         # warning if calculation times/intervals lie outside of timeframe
         timeframe = self.time.timeframe
-        for name, obs in self.observables.items():
+        for name, obs in self.analysis.observables.items():
             if obs.calculation_times is not None:
                 for t in obs.calculation_times:
                     if not (0.0 <= t <= timeframe):

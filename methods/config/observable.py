@@ -2,6 +2,8 @@ from dataclasses import field
 from typing import List, Literal
 import numpy as np
 import logging
+
+from methods.tdhf.data import DataReturn
 # 1. Get Logger
 logger = logging.getLogger("OBSERVABLE")
 
@@ -31,6 +33,10 @@ class ObservableCfg:
     self.axis_units = axis_units
     self.axis_label = axis_label
     if isinstance(calculation_delays, list):
+      if calculation_intervals is None:
+        raise ValueError(
+          "'calculation_intervals' must be provided when 'calculation_delays' is a list."
+        )
       if len(calculation_delays) != len(calculation_intervals):
         raise ValueError("Length of 'calculation_delays' must match length of 'calculation_intervals' if provided as a list.")
     if (calculation_intervals is not None) and (calculation_delays is None):
@@ -96,25 +102,17 @@ class ObservableInterval:
 class ObservableData:
   cfg: ObservableCfg
   values: list
-  axis: list
-  calculation_delays: List[float] | float | None
-  calculation_times: List[float] | None
-  calculation_intervals: List[ObservableInterval] | None
-  axis_units: str | None
-  axis_label: str | None
-  calculation_mode: Literal["all", "defined_times"]  # "all": calculate at every simulated time; "defined_times": Uses calculation_times, calculation_delays and calculation_intervals
+  times: list
+  calculation_intervals: List[ObservableInterval] | None  # Derived from cfg.calculation_intervals with tracking state
+  calculation_times_set: set | None  # Derived from cfg.calculation_times for fast lookup
+  # data_return: DataReturn
   
   def __init__(self, cfg: ObservableCfg):
     self.cfg: ObservableCfg = cfg
     self.values: list = []
-    self.calculation_times = cfg.calculation_times
-    self.calculation_delays = cfg.calculation_delays
-    self.axis_units = cfg.axis_units
-    self.axis_label = cfg.axis_label
-    self.times = []
-    self.calculation_intervals = None
-    
-    self.calculation_mode = cfg.calculation_mode
+    self.times: list = []
+    self.calculation_intervals: List[ObservableInterval] | None = None
+    self.calculation_times_set: set | None = None
     
     if isinstance(cfg.calculation_delays, float):
       if cfg.calculation_delays < 0:
@@ -123,14 +121,14 @@ class ObservableData:
     
     # for each interval, create a datastructure that partitions the interval according to its delay, such that times for which we have already calculated can be tracked
     # TODO if end-start does not evenly divide by delay, adjust end and warn user
-    if self.calculation_mode == "defined_times":
+    if self.cfg.calculation_mode == "defined_times":
       if cfg.calculation_intervals is not None:
         self.calculation_intervals = []
         for idx, (start, end) in enumerate(cfg.calculation_intervals):
-          if isinstance(self.calculation_delays, list):
-            delay = self.calculation_delays[idx]
-          elif isinstance(self.calculation_delays, float):
-            delay = self.calculation_delays
+          if isinstance(self.cfg.calculation_delays, list):
+            delay = self.cfg.calculation_delays[idx]
+          elif isinstance(self.cfg.calculation_delays, float):
+            delay = self.cfg.calculation_delays
           else:
             # should never happen due to previous checks
             raise ValueError("calculation_delays must be provided when calculation_intervals are used.")
@@ -150,18 +148,18 @@ class ObservableData:
           observable_interval = ObservableInterval(start_time=start, end_time=end, delay=delay)
           self.calculation_intervals.append(observable_interval)
         
-      if self.calculation_times is not None:
-        self.calculation_times_set = set(self.calculation_times)  # for faster lookup
+      if self.cfg.calculation_times is not None:
+        self.calculation_times_set = set(self.cfg.calculation_times)  # for faster lookup
 
   def add_data_point(self, value, time):
 
-    if self.calculation_mode == "all":
+    if self.cfg.calculation_mode == "all":
       self.values.append(value)
       self.times.append(time)
       return
     
     # no need to track anything further for specific calculation times
-    is_specific_time = time in self.calculation_times_set if (self.calculation_times is not None) else False
+    is_specific_time = time in self.calculation_times_set if (self.cfg.calculation_times is not None) else False
     
     # case: time isn't a specific calculation time, no calculation intervals defined
     if (not is_specific_time) and (self.calculation_intervals is None):
@@ -224,11 +222,11 @@ class ObservableData:
             # Could be changed such that at least one value is calculated for the interval in that case, IF a simulation-time is simulated
             # after the end of the interval, which would then be taken as either the value at the end time of the interval, or at its own time
 
-    if self.calculation_mode == "all":
+    if self.cfg.calculation_mode == "all":
       return True  # calculate at every simulated time
 
     # Check specific calculation times
-    if self.calculation_times is not None:
+    if self.cfg.calculation_times is not None:
       if current_time in self.calculation_times_set:
         return True
 

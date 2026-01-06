@@ -9,6 +9,7 @@ from pyscf import gto, scf
 import matplotlib.pyplot as plt
 from scipy.fft import fft, fftfreq
 
+from methods.tdhf.data import DataHandler
 from output.cubefile_generator import CubefileGenerator
 from rich.progress import track
 
@@ -46,6 +47,7 @@ logger = logging.getLogger("TDHF")
 # td_hf_simulation(settings=lib.Settings(dt=0.01,))
 
 
+
 class Operator:
   def __init__(self, mo_matrix=None, ao_matrix=None):
     if mo_matrix is None and ao_matrix is None:
@@ -53,13 +55,43 @@ class Operator:
     self.mo_matrix = mo_matrix
     self.ao_matrix = ao_matrix
 
-
 class DipoleOperator:
   """Operator that also has an init value attribute"""
 
   def __init__(self, operator: Operator, init_values: list[float] = None):
     self.operator = operator
     self.init_values = init_values
+
+
+class CalculationGlobalsDynamic:
+  """
+  save any variable that needs to be globally accessible during calculation by a str key
+  """
+  variables: dict[str, any]
+  
+  def __init__(self):
+    self.variables = {}
+    
+  def set_variable(self, key: str, value: any):
+    self.variables[key] = value
+    
+  def get_variable(self, key: str, error_if_missing: bool = True, create_if_missing: any = None) -> any:
+    """
+    get variable by key, optionally create if missing
+    
+    If create_if_missing is not None, it will never KeyError and instead 
+    create the variable with that value if it is missing.
+    
+    If create_if_missing is None and error_if_missing is False, it will return None if missing.
+    """
+    if key not in self.variables:
+      if (create_if_missing is None) and error_if_missing:
+        raise KeyError(f"Variable '{key}' not found in CalculationGlobalsDynamic.")
+      elif create_if_missing is not None:
+        self.variables[key] = create_if_missing
+      else:
+        return None
+    return self.variables[key]
 
 class CalculationGlobals:
   hcore: np.ndarray
@@ -72,12 +104,13 @@ class CalculationGlobals:
     self.dipole_operator = None
     self.laser_pulses = None
 
-calculation_globals = CalculationGlobals()
+calculation_globals = CalculationGlobalsDynamic()
 
 class SimulationResults:
-  def __init__(self, input_config: InputConfig = None, observable_datas: List[ObservableData] = []):
+  def __init__(self, input_config: InputConfig = None, observable_datas: List[ObservableData] = [], data_handler: DataHandler = None):
     self.input_config = input_config
     self.observable_datas = observable_datas
+    self.data_handler = data_handler
 
 def update_fock(
   hcore: np.ndarray, 
@@ -201,6 +234,12 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
   Returns:
   """
   
+  # copy ic to save in results
+  ic_copy = copy.deepcopy(ic)
+  results = SimulationResults(
+    input_config=ic_copy,
+  )
+  
   observable_datas: List[ObservableData] = [
     ObservableData(cfg=observable_cfg) for observable_cfg in ic.observable_cfgs
   ]
@@ -253,6 +292,7 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
   eri_mo = ao2mo.restore(1, eri_mo, n_mo)  # shape (nmo, nmo, nmo, nmo)
 
   hcore = mean_field.get_hcore()
+  # transform hcore to mo basis
   hcore = np.einsum(
     "ab,ap,bq->pq", hcore, mean_field.mo_coeff, mean_field.mo_coeff, optimize="optimal"
   )
@@ -288,7 +328,8 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
         -1.0 * np.einsum("ij,ij->", _dipole_operator_mo[2, :, :], dm0),
       ]
     )
-    calculation_globals.dipole_operator = dipoles_operator
+    calculation_globals.set_variable("dipole_operator", dipoles_operator)
+    # calculation_globals.dipole_operator = dipoles_operator
 
   # DEF TIME ARRAY
 
@@ -316,7 +357,7 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
       hcore=hcore,
       eri_mo=eri_mo,
       dm=dm,
-      dipole_operator=calculation_globals.dipole_operator,
+      dipole_operator=calculation_globals.get_variable("dipole_operator"),
       laser_pulses=ic.pulses,
       t=t,
     )
@@ -339,104 +380,114 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
         stem=f"density_diff_t{t:.2f}",
       )
       logger.info("Wrote assets to", out_dir) """
-    calculatespecrum = True
+    
+    #### CALCULATION OF OBSERVABLES ####
+    
+    if ic.calculate_absorption_spectrum:
+      # calculate induced dipole along each axis
+      for axis in ["x", "y", "z"]:
+        induced_dipole_along_axis = induced_dipole_along_axis(axis)
+        results.data_handler.add_data_point(
+          name=f"induced_dipole_{axis}",
+          point=[t, induced_dipole_along_axis],
+        )
+    
     for observable in observable_datas:
       match observable.cfg.observable_type:
         # case type starts with induced_dipole
         case "induced_dipole_x" | "induced_dipole_y" | "induced_dipole_z":
-          axis = observable.cfg.observable_type[-1]  # get x/y/z
-          axis_map = {"x": 0, "y": 1, "z": 2}
+          # CALCULATE INDUCED DIPOLE ALONG AXIS
           if not observable.is_time_to_calculate(current_time=t):
             continue
-          dipole_along_axis = -1.0 * np.einsum("ij,ij->", calculation_globals.dipole_operator.operator.mo_matrix[axis_map[axis], :, :], np.real(dm))
-          induced_dipole_along_axis = dipole_along_axis - calculation_globals.dipole_operator.init_values[axis_map[axis]]
+          axis = observable.cfg.observable_type[-1]  # get x/y/z
+          axis_map = {"x": 0, "y": 1, "z": 2}
+          dipole_along_axis = -1.0 * np.einsum("ij,ij->", calculation_globals.get_variable("dipole_operator").operator.mo_matrix[axis_map[axis], :, :], np.real(dm))
+          induced_dipole_along_axis = dipole_along_axis - calculation_globals.get_variable("dipole_operator").init_values[axis_map[axis]]
           # induced_dipole_z_decayed = induced_dipole_z * np.exp(-t / (cfg.time_frame * cfg.dt / 10))  # apply exponential decay to reduce noise in FT
           induced_dipole_along_axis_decayed = induced_dipole_along_axis * np.exp(
             -1.0 * 0.04 * t
-          )  # apply exponential decay to reduce noise in FT (lifespan of excited state)
-          if observable.is_time_to_calculate(current_time=t):
-            observable.add_data_point(value=induced_dipole_along_axis_decayed, time=t)
-          observable_values.append((t, induced_dipole_along_axis_decayed))
+          )  # apply exponential decay (lifespan of excited state)
+          # observable.add_data_point(value=induced_dipole_along_axis_decayed, time=t) TODO fix observable class
+          results.data_handler.add_data_point(
+            name=f"induced_dipole_{axis}",
+            point=[t, induced_dipole_along_axis_decayed],
+          )
 
     get_field = True  # TODO make good data structure for observables (like a class or smth) so its cleaner to calculate and store
 
-    if get_field:
+    need_save_pulses = any(
+      ic.calculate_absorption_spectrum,
+    )
+      
+    if need_save_pulses:
       pulses = [ic.pulses[i].get_laserpulse(t) for i in range(len(ic.pulses))]
-      observable_values[-1] += tuple(pulses)
+      pulse_history = calculation_globals.get_variable("pulse_history", create_if_missing=[])
+      len1 = len(pulse_history)
+      pulse_history.append((t, pulses))
+      # confirm it is saved
+      test = calculation_globals.get_variable("pulse_history")
+      len2 = len(test)
+      assert len2 == len1 + 1
+      
 
     get_energy = True
     if get_energy:
       # energy = np.einsum("ij,ji->", fock, dm).real maybve also work?
       energy = 0.5 * np.trace(hcore @ dm + fock @ dm) + mean_field.energy_nuc()
       if ic.verbosity > 0:
-        # logger.verbose(
-        #   "-> Time - %.3f - Field - %.3f - Dipole - %.3f - Energy - %.3f"
-        #   .format(t, observable_values[-1][2], observable_values[-1][1], energy)
-        # )
         logger.debug_extra(
-          f"-> Time - {t:.3f} a.u. - Field - {observable_values[-1][2]:.3f} a.u. - Dipole - {observable_values[-1][1]:.3f} a.u. - Energy - {energy:.3f} a.u."
+           "-> Time - %.3f - Field - %.3f - Dipole - %.3f - Energy - %.3f"
+           .format(t, observable_values[-1][2], observable_values[-1][1], energy)
         )
+        # logger.debug_extra(
+        #   f"-> Time - {t:.3f} a.u. - Field - {observable_values[-1][2]:.3f} a.u. - Dipole - {observable_values[-1][1]:.3f} a.u. - Energy - {energy:.3f} a.u."
+        # )
   
-  # TODO create and fill return object
-  # copy ic to save in results
-  ic_copy = copy.deepcopy(ic)
-  results = SimulationResults(
-    input_config=ic_copy,
-    observable_datas=observable_datas,
-  )
+  results.observable_datas.extend(observable_datas)
+  
   return results
   
 
-def tdhf(ic: InputConfig) -> List[SimulationResults]:
+def tdhf(ic: InputConfig) -> SimulationResults:
   """Time-Dependent Hartree-Fock main function
   Args:
     ic (InputConfig): Input configuration for the TDHF simulation
   Returns:
   """
   
-  # run 3 simulations if calc_spectrum is true
-  if ic.calculate_absorption_spectrum:
-    ic_copy = copy.deepcopy(ic)
-    results = []
-    for axis in ["x", "y", "z"]:
-      # make all pulses linearly polarized along axis
-      for pulse in ic_copy.pulses:
-        pulse.axis = axis
-      logger.info(f"Running TDHF simulation with laser pulses polarized "
-                  f"along {axis}-axis for absorption spectrum calculation.")
-      results.append(td_hf_simulation(ic_copy))
-  else:
-    results = [td_hf_simulation(ic)]
+  sim_results = td_hf_simulation(ic)
   
-  return results
+  # if ic.calculate_absorption_spectrum:
+  
+  #   # FORUIER TRANSFORM OF DIPOLE SIGNAL TO GET ABSORPTION SPECTRUM
 
-  # FORUIER TRANSFORM OF DIPOLE SIGNAL TO GET ABSORPTION SPECTRUM
+  #   nt = len()
 
-  nt = len(time)
+  #   induced_dipoles_w = fft(np.array([induced_dipole_at_time_t for val in sim_results.data_handler.get_data("induced_dipole_z")]))
+  #   field_w = fft(np.array([val[2](=tuple of fields) for val in observable_values]))[1 : nt // 2]
+  #   w = (fftfreq(n=nt))[1 : nt // 2] * ((2 * np.pi) / ic.dt)  # angular frequency
+  #   # w = fftfreq(len(time), cfg.dt)
 
-  induced_dipoles_w = fft(np.array([val[1] for val in observable_values]))[1 : nt // 2]
-  field_w = fft(np.array([val[2] for val in observable_values]))[1 : nt // 2]
-  w = (fftfreq(n=nt))[1 : nt // 2] * ((2 * np.pi) / ic.dt)  # angular frequency
-  # w = fftfreq(len(time), cfg.dt)
+  #   # TODO reference to hf
 
-  # TODO reference to hf
+  #   ha_to_ev = 27.2114
+  #   speed_of_light = 137.03599908410834
+  #   spec = ((4.0 * w * np.pi) / speed_of_light) * np.imag(induced_dipoles_w / field_w)
 
-  ha_to_ev = 27.2114
-  speed_of_light = 137.03599908410834
-  spec = ((4.0 * w * np.pi) / speed_of_light) * np.imag(induced_dipoles_w / field_w)
+  #   # Plotting data
+  #   fig, axes = plt.subplots(1, 2, figsize=(10, 4))  # (rows, cols)
 
-  # Plotting data
-  fig, axes = plt.subplots(1, 2, figsize=(10, 4))  # (rows, cols)
+  #   axes[0].plot(time, [val[1] for val in observable_values])
+  #   axes[0].set_xlabel("time / a.u.")
+  #   axes[0].set_ylabel("induced dipole / a.u.")
 
-  axes[0].plot(time, [val[1] for val in observable_values])
-  axes[0].set_xlabel("time / a.u.")
-  axes[0].set_ylabel("induced dipole / a.u.")
+  #   axes[1].plot(w[:100] * ha_to_ev, spec[:100])
+  #   axes[1].axvline(18.67125, color="black", linestyle="--", label="LR-TDHF")
+  #   axes[1].set_xlabel("energy / eV")
+  #   axes[1].set_ylabel("relative intensity / arb. unit")
+  #   axes[1].legend()
 
-  axes[1].plot(w[:100] * ha_to_ev, spec[:100])
-  axes[1].axvline(18.67125, color="black", linestyle="--", label="LR-TDHF")
-  axes[1].set_xlabel("energy / eV")
-  axes[1].set_ylabel("relative intensity / arb. unit")
-  axes[1].legend()
-
-  plt.tight_layout()
-  plt.show()
+  #   plt.tight_layout()
+  #   plt.show()
+    
+  return sim_results
