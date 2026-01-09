@@ -233,11 +233,12 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
     time_frame (int): number of time steps
   Returns:
   """
-  
+
   # copy ic to save in results
   ic_copy = copy.deepcopy(ic)
   results = SimulationResults(
     input_config=ic_copy,
+    data_handler=DataHandler(check_duplicate_points=False),
   )
   
   observable_datas: List[ObservableData] = [
@@ -383,10 +384,16 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
     
     #### CALCULATION OF OBSERVABLES ####
     
+    def calc_induced_dipole_along_axis(axis: str) -> float:
+      axis_map = {"x": 0, "y": 1, "z": 2}
+      dipole_along_axis = -1.0 * np.einsum("ij,ij->", calculation_globals.get_variable("dipole_operator").operator.mo_matrix[axis_map[axis], :, :], np.real(dm))
+      induced_dipole_along_axis = dipole_along_axis - calculation_globals.get_variable("dipole_operator").init_values[axis_map[axis]]
+      return induced_dipole_along_axis
+    
     if ic.calculate_absorption_spectrum:
       # calculate induced dipole along each axis
       for axis in ["x", "y", "z"]:
-        induced_dipole_along_axis = induced_dipole_along_axis(axis)
+        induced_dipole_along_axis = calc_induced_dipole_along_axis(axis)
         results.data_handler.add_data_point(
           name=f"induced_dipole_{axis}",
           point=[t, induced_dipole_along_axis],
@@ -400,9 +407,7 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
           if not observable.is_time_to_calculate(current_time=t):
             continue
           axis = observable.cfg.observable_type[-1]  # get x/y/z
-          axis_map = {"x": 0, "y": 1, "z": 2}
-          dipole_along_axis = -1.0 * np.einsum("ij,ij->", calculation_globals.get_variable("dipole_operator").operator.mo_matrix[axis_map[axis], :, :], np.real(dm))
-          induced_dipole_along_axis = dipole_along_axis - calculation_globals.get_variable("dipole_operator").init_values[axis_map[axis]]
+          induced_dipole_along_axis = calc_induced_dipole_along_axis(axis)
           # induced_dipole_z_decayed = induced_dipole_z * np.exp(-t / (cfg.time_frame * cfg.dt / 10))  # apply exponential decay to reduce noise in FT
           induced_dipole_along_axis_decayed = induced_dipole_along_axis * np.exp(
             -1.0 * 0.04 * t
@@ -416,9 +421,11 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
     get_field = True  # TODO make good data structure for observables (like a class or smth) so its cleaner to calculate and store
 
     need_save_pulses = any(
-      ic.calculate_absorption_spectrum,
+      [
+        ic.calculate_absorption_spectrum,
+      ]
     )
-      
+
     if need_save_pulses:
       pulses = [ic.pulses[i].get_laserpulse(t) for i in range(len(ic.pulses))]
       pulse_history = calculation_globals.get_variable("pulse_history", create_if_missing=[])
@@ -435,12 +442,50 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
       # energy = np.einsum("ij,ji->", fock, dm).real maybve also work?
       energy = 0.5 * np.trace(hcore @ dm + fock @ dm) + mean_field.energy_nuc()
       if ic.verbosity > 0:
-        logger.debug_extra(
-           "-> Time - %.3f - Field - %.3f - Dipole - %.3f - Energy - %.3f"
-           .format(t, observable_values[-1][2], observable_values[-1][1], energy)
-        )
         # logger.debug_extra(
-        #   f"-> Time - {t:.3f} a.u. - Field - {observable_values[-1][2]:.3f} a.u. - Dipole - {observable_values[-1][1]:.3f} a.u. - Energy - {energy:.3f} a.u."
+        #    "-> Time - %.3f - Field - %.3f - Dipole - %.3f - Energy - %.3f"
+        #    .format(t, observable_values[-1][2], observable_values[-1][1], energy)
+        # )
+        pulse_history_last = "(not saved)"
+        if calculation_globals.get_variable("pulse_history", error_if_missing=False) is not None:
+          pulse_history_last = calculation_globals.get_variable("pulse_history")[-1]
+        
+        induced_dipoles = []
+        for axis in [0,1,2]:
+          axis_map = {0: "x", 1: "y", 2: "z"}
+          if results.data_handler.get_data(f"induced_dipole_{axis_map[axis]}", error_if_missing=False) is not None:
+            induced_dipoles.append(results.data_handler.get_data(f"induced_dipole_{axis_map[axis]}")[-1][1]) # None if missing
+          else:
+            induced_dipoles.append(None)
+            
+        dipoles_str = r"\[" # because rich would interpret [ as starting a markup tag
+        dipoles_str += ", ".join(
+          "(not saved)" if x is None else f"{float(x):.6g}"
+          for x in induced_dipoles
+        )
+        dipoles_str += r"]"
+        
+        # Pretty multi-line status message
+        e = energy
+        energy_str = (
+          f"{float(np.real(e)):.6g}{float(np.imag(e)):+.3g}j"
+          if np.iscomplexobj(e) and abs(np.imag(e)) > 0
+          else f"{float(np.real(e)):.6g}"
+        )
+
+        msg = "\n".join(
+          [
+            "TDHF step:",
+            f"  Time   : {t:.3f} a.u.",
+            f"  Field  : {pulse_history_last} a.u.",
+            f"  Dipoles: {dipoles_str} a.u.  (x, y, z)",
+            f"  Energy : {energy_str} a.u.",
+          ]
+        )
+        logger.debug_extra(msg)
+        # logger.debug_extra(
+        #   f"-> Time - {t:.3f} a.u. - Field - {pulse_history_last} a.u. - Dipoles x, y, z - "
+        #   f"{dipoles_str} a.u. - Energy - {energy:.3f} a.u."
         # )
   
   results.observable_datas.extend(observable_datas)

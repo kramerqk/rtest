@@ -52,21 +52,31 @@ class DataHandler:
         """
         self._data_list.append(data)
     
-    def add_data_point(self, name: str, point: list):
+    def add_data_point(self, name: str, point: list, create_if_missing: bool = True):
         """Add a data point to a specific Data object by name.
         """
         if name not in [data.name for data in self._data_list]:
-            self._data_list.append(Data(np.array([]), name))
+            if not create_if_missing:
+                raise ValueError(f"No data found with name: {name} and create_if_missing is False.")
+            self._data_list.append(
+                Data(
+                    data=np.empty((0, len(point))), 
+                    name=name, additional_info={}, 
+                    check_duplicate_points=False
+                )
+            )
 
         for data in self._data_list:
             if data.name == name:
                 data.add_data_point(point)
                 return
     
-    def get_data(self, name: str) -> np.ndarray:
+    def get_data(self, name: str, error_if_missing=True) -> np.ndarray:
         """Get the data for a specific Data object by name.
         """
         for data in self._data_list:
             if data.name == name:
                 return data.get_data()
+        if not error_if_missing:
+            return None
         raise ValueError(f"No data found with name: {name}")
