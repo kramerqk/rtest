@@ -1,0 +1,172 @@
+  #############################################################################################
+ ##                                                                                           ##
+##  IF AN <input.yaml> FILE EXISTS, THAT FILE WILL TAKE PRECEDENCE OVER <input.template.yaml>  ##
+ ##                                                                                           ##
+  #############################################################################################
+
+
+# :DEV NOTE: 
+#   - Please do not change <input.template.yaml> directly when testing new features.
+#     Instead, create an <input.yaml> file and make changes there.
+#     Only change <input.template.yaml> when you want to update the default template to show
+#     how new features should be utilized.
+# 
+# :IMPORTANT DEV NOTE:
+#   - If you add a new input option, add it to <input.template.yaml> with explanations and EITHER:
+#       * add it to the config schema in methods/config/config_schema.py 
+#         as well as methods/config/input_config.InputConfig.load_from_pydantic_model
+#                                         OR
+#       * add it to methods/config/input_config.InputConfig.load_from_dict
+#         and leave a comment in the input.template.yaml: # TODO: ADD TO INPUT VALIDATION PIPELINE
+
+
+# ---- Demonstrative <input.yaml> template including explanations ----
+
+
+###################################
+# SIMULATION OPTIONS
+###################################
+simulation:
+  # Simulation method (required).
+  # Allowed values:
+  #   * "hf"  : Hartree–Fock
+  #   * "dft" : Density Functional Theory
+  method: "hf"
+
+  # Verbosity level (optional, default: 0).
+  # Allowed values:
+  #   * Integer in the range [0, 5].
+  verbosity: 2
+
+
+###################################
+# SYSTEM DEFINITION
+###################################
+system:
+  # Exactly one of the following (but not both) must be provided: reference_molecule or molecule.
+
+  # Reference molecule: A molecule-abbreviation with predefined coordinates in
+  #       definitions/reference_molecules.yaml
+  # Examples: "H2", "H2O", "CO2"
+  reference_molecule: "H2"
+
+  # molecule: A PySCF-format coordinate string (multiline or inline)
+  # giving the starting coordinates of all the atoms.
+  # molecule: |-
+  #   O  0.0  0.0  0.0
+  #   H  0.0  0.757  0.587
+  #   H  0.0  -0.757  0.587
+
+  # Basis set for the SCF calculation.
+  # Uses standard PySCF basis names. Default: "sto-3g"
+  # Examples: "sto-3g", "6-31g", "cc-pvdz"
+  basis: "sto-3g"
+
+
+###################################
+# TIME OPTIONS
+###################################
+time:
+  # Simulation time step (required, > 0)
+  dt: 0.01
+
+  # Total simulation time (required, > 0)
+  timeframe: 500.0
+
+
+###################################
+# LASER OPTIONS  (optional)
+###################################
+# If no pulses are provided at all, the simulation runs without an external field.
+laser:
+  pulses:
+    # Supported pulse types:
+    #   - gaussian_pulses
+    # Each pulse type (f.e., gaussian_pulses) may contain zero or more pulses.
+
+    gaussian_pulses:
+      # A Gaussian pulse definition consists of the following parameters:
+      #
+      # Required:
+      #   - timing : float, any       (temporal timing of pulse center within simulation timeframe)
+      #   - axis   : string, x/y/z    (polarization axis)
+      #     allowed values:
+      #         * x
+      #         * y
+      #         * z
+      # Optional:
+      #   - intensity          : float, any, default = 2e-5  (peak intensity of the pulse)
+      #   - center             : float, any, default = 0.0   (center of the pulse within it's own function-definition)
+      #   - standard_deviation : float, any, default = 0.2   (standard deviation of the pulse)
+
+      # Example pulse (names are arbitrary)
+      pulse_1:
+        timing: 0.0
+        axis: "z"
+        intensity: 2e-5
+        center: 0.0
+        standard_deviation: 0.2
+
+
+###################################
+# OBSERVABLES (optional)
+###################################
+# Each observable must choose a unique type. Duplicate types are not allowed.
+observables:
+  # An observable definition consists of the following parameters:
+  # 
+  # Required:
+  #   - type : string
+  #     allowed values:
+  #         * induced_dipole
+  #         * magnetic_moment
+  # Optional:
+  #   - calculation_intervals : list or list of lists [start_time, end_time] (default = entire timeframe)
+  #   - calculation_delays    : float or list of floats (default = 0.0, calculate at every simulated time)
+  #   - calculation_times     : list of floats, specific times to calculate (default = None)
+
+
+  # Example observable (names are arbitrary)
+  observable_1:
+    type: "induced_dipole"
+    # Optional: specific calculation intervals. tuple or list of tuples (start_time, end_time)
+    calculation_intervals: Null
+    # Optional: specific calculation delays. float or list of floats
+    calculation_delays: Null
+    # Optional: specific calculation times
+    calculation_times: Null
+    
+
+
+###################################
+# PROPAGATION OPTIONS
+###################################
+propagation:
+  # Time-propagation method used on the density matrix (optional, default: "rk4")
+  # Allowed values:
+  #   * "rk4"
+  #   * "magnus_carlsen"
+  # Additional custom integrators may be specified as:
+  #   * "custom_<name>"
+  method: "rk4"
+
+
+###################################
+# CUBEFILE OUTPUT OPTIONS
+###################################
+cubefile:
+  # save: Whether to save cubefiles (required, boolean).
+  # Allowed values:
+  #   * 1 or True
+  #   * 0 or False
+  save: 1
+
+  # frames_interval (required if save = 1/True)
+  # Save a cubefile every <frames_interval> simulation steps.
+  frames_interval: 50
+
+  # Density difference cutoff (optional, default: 0.001)
+  cutoff: 0.001
+
+  # Base filename for cubefile outputs (optional, default: "density_diff")
+  filename: "density_diff"

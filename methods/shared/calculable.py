@@ -123,6 +123,10 @@ class _CalculationSchedule:
           "'calculation_delays', 'calculation_intervals', and 'calculation_times' "
           "must not be provided when 'calculation_mode' is 'all'."
         )
+      self.calculation_mode = calculation_mode
+      self.calculation_delays = None
+      self.calculation_intervals = None
+      self.calculation_times = None
       self._init_tracking()
       return
     
@@ -301,10 +305,10 @@ class _CalculationSchedule:
         candidates.append((idx, None, deviation))
         continue
 
-      assert(interval.partition_array is not None, "partition_array is None for interval with non-None partition_index")
+      assert interval.partition_array is not None, "partition_array is None for interval with non-None partition_index"
 
-      assert(not interval.partition_array[partition_index], 
-             "_find_closest_interval_partition_index found already-calculated partition_index.")
+      assert not interval.partition_array[partition_index], \
+             "_find_closest_interval_partition_index found already-calculated partition_index."
 
       candidates.append((idx, partition_index, deviation))
 
