@@ -4,7 +4,7 @@ import yaml
 
 from methods.config.config_schema import InputConfigModel
 from methods.config.pulse import Pulse
-from methods.config.observable import ObservableData, ObservableCfg
+from methods.shared.calculable import Calculable
 from output.cubefile_generator import CubefileGenerator
 # from config.reference_molecules import reference_molecules
 
@@ -20,7 +20,8 @@ class InputConfig:
   dt: float | None
   timeframe: float | None
   pulses: list[Pulse] | None
-  observable_cfgs: list[ObservableCfg] | None
+  # observable_cfgs: list[ObservableCfg] | None
+  calculables: list[Calculable] | None
   # observables_data: list[ObservableData] | None
   calculate_absorption_spectrum: bool | None
   # eom: str
@@ -46,7 +47,8 @@ class InputConfig:
     self.dt = None
     self.timeframe = None
     self.pulses = []
-    self.observable_cfgs = []
+    # self.observable_cfgs = []
+    self.calculables = []
     # self.observables_data = []
     self.calculate_absorption_spectrum = None
     # self.eom = None
@@ -123,23 +125,32 @@ class InputConfig:
       
     # Analysis
 
-    self.calculate_absorption_spectrum = model.analysis.calculate_absorption_spectrum
+    self.calculate_absorption_spectrum = model.analysis.calculate_absorption_spectrum # TODO make this a calculable
 
     # Observables
     # self.observables_data = []
     for obs_key, observable in model.analysis.observables.items():
-      observable_i_cfg = ObservableCfg(
+      # observable_i_cfg = ObservableCfg(
+      #   user_name=obs_key,
+      #   observable_type=observable.type,
+      #   calculation_mode=observable.calculation_mode,
+      #   calculation_delays=observable.calculation_delays,
+      #   calculation_intervals=observable.calculation_intervals,
+      #   calculation_times=observable.calculation_times,
+      # )
+      # self.observable_cfgs.append(observable_i_cfg)
+      # observable_i = ObservableData(
+      #   cfg=observable_i_cfg,
+      # )
+      calculable = Calculable(
         user_name=obs_key,
-        observable_type=observable.type,
+        name=observable.type,
         calculation_mode=observable.calculation_mode,
         calculation_delays=observable.calculation_delays,
         calculation_intervals=observable.calculation_intervals,
         calculation_times=observable.calculation_times,
       )
-      self.observable_cfgs.append(observable_i_cfg)
-      observable_i = ObservableData(
-        cfg=observable_i_cfg,
-      )
+      self.calculables.append(calculable)
       # self.observables_data.append(observable_i)
 
     # Equation of motion
@@ -148,71 +159,71 @@ class InputConfig:
     # Propagation options
     self.propagation_method = model.propagation.method
 
-  def load_from_dict(self, config_dict):
-    """
-    Load configuration from a dictionary without validation.
-    """
-    # Simulation options
-    self.simulation_method = config_dict["simulation"]["method"]
-    self.verbosity = config_dict["simulation"]["verbosity"]
-    # System definition
-    # Check if refernce molecule is given
-    ref_molecule = config_dict["system"].get("reference_molecule", "")
-    if len(ref_molecule) > 0:
-      # get the reference molecule string from "definitions/reference_molecules.yaml"
-      self.molecule = yaml.safe_load(open("definitions/reference_molecules.yaml", "r"))[ref_molecule]
-      logger.info(f"\"{self.molecule}\" loaded as reference molecule.")
-    else:
-      self.molecule = config_dict["system"]["molecule"]
-    self.basis = config_dict["system"]["basis"]
+  # def load_from_dict(self, config_dict):
+  #   """
+  #   Load configuration from a dictionary without validation.
+  #   """
+  #   # Simulation options
+  #   self.simulation_method = config_dict["simulation"]["method"]
+  #   self.verbosity = config_dict["simulation"]["verbosity"]
+  #   # System definition
+  #   # Check if refernce molecule is given
+  #   ref_molecule = config_dict["system"].get("reference_molecule", "")
+  #   if len(ref_molecule) > 0:
+  #     # get the reference molecule string from "definitions/reference_molecules.yaml"
+  #     self.molecule = yaml.safe_load(open("definitions/reference_molecules.yaml", "r"))[ref_molecule]
+  #     logger.info(f"\"{self.molecule}\" loaded as reference molecule.")
+  #   else:
+  #     self.molecule = config_dict["system"]["molecule"]
+  #   self.basis = config_dict["system"]["basis"]
 
-    # Time options
-    self.dt = config_dict["time"]["dt"]
-    self.timeframe = config_dict["time"]["timeframe"]
+  #   # Time options
+  #   self.dt = config_dict["time"]["dt"]
+  #   self.timeframe = config_dict["time"]["timeframe"]
 
-    # Laser options
-    self.pulses = []
-    for pulse_key in config_dict["laser"]:
-      pulse = config_dict["laser"][pulse_key]
-      pulse_i = Pulse(
-        intensity=float(pulse["intensity"]),  # Ensure it's a float
-        standard_dev=float(pulse["standard_deviation"]),
-        center=float(pulse["center"]),
-        timing=float(pulse["timing"]),
-        axis=pulse["axis"],
-      )
-      self.pulses.append(pulse_i)
+  #   # Laser options
+  #   self.pulses = []
+  #   for pulse_key in config_dict["laser"]:
+  #     pulse = config_dict["laser"][pulse_key]
+  #     pulse_i = Pulse(
+  #       intensity=float(pulse["intensity"]),  # Ensure it's a float
+  #       standard_dev=float(pulse["standard_deviation"]),
+  #       center=float(pulse["center"]),
+  #       timing=float(pulse["timing"]),
+  #       axis=pulse["axis"],
+  #     )
+  #     self.pulses.append(pulse_i)
 
-    # Observables
-    self.observables_data = []
-    for obs_key in config_dict["observables"]:
-      observable = config_dict["observables"][obs_key]  # Get the actual observable dict
-      observable_i_cfg = ObservableCfg(
-        user_name=obs_key,
-        calculation_mode=("all" if ("calculation_intervals" not in observable and "calculation_times" not in observable) else "defined_times"),
-        calculation_intervals=observable["calculation_intervals"], 
-        calculation_delays=observable["calculation_delays"],
-        calculation_times=observable["calculation_times"],
-        observable_type=observable["type"],
-        )
-      observable_i = ObservableData(
-        config=observable_i_cfg,
-      )
-      self.observables_data.append(observable_i)
+  #   # Observables
+  #   self.observables_data = []
+  #   for obs_key in config_dict["observables"]:
+  #     observable = config_dict["observables"][obs_key]  # Get the actual observable dict
+  #     observable_i_cfg = ObservableCfg(
+  #       user_name=obs_key,
+  #       calculation_mode=("all" if ("calculation_intervals" not in observable and "calculation_times" not in observable) else "defined_times"),
+  #       calculation_intervals=observable["calculation_intervals"], 
+  #       calculation_delays=observable["calculation_delays"],
+  #       calculation_times=observable["calculation_times"],
+  #       observable_type=observable["type"],
+  #       )
+  #     observable_i = ObservableData(
+  #       config=observable_i_cfg,
+  #     )
+  #     self.observables_data.append(observable_i)
 
-    # Equation of motiona asdas
-    # self.eom = config_dict["equation_of_motion"]
+  #   # Equation of motiona asdas
+  #   # self.eom = config_dict["equation_of_motion"]
 
-    # Propagation options
-    self.propagation_method = config_dict["propagation"]["method"]
+  #   # Propagation options
+  #   self.propagation_method = config_dict["propagation"]["method"]
 
-    # Cubefile options
-    self.save = config_dict["cubefile"]["save"] is not None
-    if self.save:
-      self.frames_interval = config_dict["cubefile"]["frames_interval"]
-      self.density_cutoff = config_dict["cubefile"]["cutoff"]
-      filename = config_dict["cubefile"].get("filename", "density")  # default filename
-      self.cubefile_generator = CubefileGenerator(filename)
+  #   # Cubefile options
+  #   self.save = config_dict["cubefile"]["save"] is not None
+  #   if self.save:
+  #     self.frames_interval = config_dict["cubefile"]["frames_interval"]
+  #     self.density_cutoff = config_dict["cubefile"]["cutoff"]
+  #     filename = config_dict["cubefile"].get("filename", "density")  # default filename
+  #     self.cubefile_generator = CubefileGenerator(filename)
   
   def input_validation(self, config_dict):
     """

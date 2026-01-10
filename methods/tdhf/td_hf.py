@@ -9,7 +9,7 @@ from pyscf import gto, scf
 import matplotlib.pyplot as plt
 from scipy.fft import fft, fftfreq
 
-from methods.tdhf.data import DataHandler
+from methods.shared.data import DataHandler
 from output.cubefile_generator import CubefileGenerator
 from rich.progress import track
 
@@ -23,7 +23,8 @@ from modules import propagators  # import the module
 #from visualization.threejs_dm import visualize_density_threejs
 from methods.config.input_config import InputConfig
 from methods.config.pulse import Pulse
-from methods.config.observable import ObservableCfg, ObservableData
+from methods.shared.calculable import Calculable
+import methods.shared.globals as globals
 
 # from TDHF_Proto.modules import propagators
 # from TDHF_Proto.methods.tdhf import tdhf_config
@@ -61,55 +62,9 @@ class DipoleOperator:
   def __init__(self, operator: Operator, init_values: list[float] = None):
     self.operator = operator
     self.init_values = init_values
-
-
-class CalculationGlobalsDynamic:
-  """
-  save any variable that needs to be globally accessible during calculation by a str key
-  """
-  variables: dict[str, any]
-  
-  def __init__(self):
-    self.variables = {}
-    
-  def set_variable(self, key: str, value: any):
-    self.variables[key] = value
-    
-  def get_variable(self, key: str, error_if_missing: bool = True, create_if_missing: any = None) -> any:
-    """
-    get variable by key, optionally create if missing
-    
-    If create_if_missing is not None, it will never KeyError and instead 
-    create the variable with that value if it is missing.
-    
-    If create_if_missing is None and error_if_missing is False, it will return None if missing.
-    """
-    if key not in self.variables:
-      if (create_if_missing is None) and error_if_missing:
-        raise KeyError(f"Variable '{key}' not found in CalculationGlobalsDynamic.")
-      elif create_if_missing is not None:
-        self.variables[key] = create_if_missing
-      else:
-        return None
-    return self.variables[key]
-
-class CalculationGlobals:
-  hcore: np.ndarray
-  eri_mo: np.ndarray
-  dipole_operator: DipoleOperator
-  laser_pulses: List[Pulse]
-  def __init__(self):
-    self.hcore = None
-    self.eri_mo = None
-    self.dipole_operator = None
-    self.laser_pulses = None
-
-calculation_globals = CalculationGlobalsDynamic()
-
 class SimulationResults:
-  def __init__(self, input_config: InputConfig = None, observable_datas: List[ObservableData] = [], data_handler: DataHandler = None):
+  def __init__(self, input_config: InputConfig = None, data_handler: DataHandler = None):
     self.input_config = input_config
-    self.observable_datas = observable_datas
     self.data_handler = data_handler
 
 def update_fock(
@@ -240,11 +195,6 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
     input_config=ic_copy,
     data_handler=DataHandler(check_duplicate_points=False),
   )
-  
-  observable_datas: List[ObservableData] = [
-    ObservableData(cfg=observable_cfg) for observable_cfg in ic.observable_cfgs
-  ]
-  
   # DEFINE MOLECULE
 
   mol = gto.Mole()  # NOTE: Gaussian Type Orbitals
@@ -329,8 +279,8 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
         -1.0 * np.einsum("ij,ij->", _dipole_operator_mo[2, :, :], dm0),
       ]
     )
-    calculation_globals.set_variable("dipole_operator", dipoles_operator)
-    # calculation_globals.dipole_operator = dipoles_operator
+    globals.set_variable("dipole_operator", dipoles_operator)
+    # globals.dipole_operator = dipoles_operator
 
   # DEF TIME ARRAY
 
@@ -358,7 +308,7 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
       hcore=hcore,
       eri_mo=eri_mo,
       dm=dm,
-      dipole_operator=calculation_globals.get_variable("dipole_operator"),
+      dipole_operator=globals.get_variable("dipole_operator"),
       laser_pulses=ic.pulses,
       t=t,
     )
@@ -386,8 +336,8 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
     
     def calc_induced_dipole_along_axis(axis: str) -> float:
       axis_map = {"x": 0, "y": 1, "z": 2}
-      dipole_along_axis = -1.0 * np.einsum("ij,ij->", calculation_globals.get_variable("dipole_operator").operator.mo_matrix[axis_map[axis], :, :], np.real(dm))
-      induced_dipole_along_axis = dipole_along_axis - calculation_globals.get_variable("dipole_operator").init_values[axis_map[axis]]
+      dipole_along_axis = -1.0 * np.einsum("ij,ij->", globals.get_variable("dipole_operator").operator.mo_matrix[axis_map[axis], :, :], np.real(dm))
+      induced_dipole_along_axis = dipole_along_axis - globals.get_variable("dipole_operator").init_values[axis_map[axis]]
       return induced_dipole_along_axis
     
     if ic.calculate_absorption_spectrum:
@@ -399,14 +349,14 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
           point=[t, induced_dipole_along_axis],
         )
     
-    for observable in observable_datas:
-      match observable.cfg.observable_type:
+    for calculable in ic.calculables:
+      match calculable.name:
         # case type starts with induced_dipole
         case "induced_dipole_x" | "induced_dipole_y" | "induced_dipole_z":
           # CALCULATE INDUCED DIPOLE ALONG AXIS
-          if not observable.is_time_to_calculate(current_time=t):
+          if not calculable.is_time_to_calculate(current_time=t):
             continue
-          axis = observable.cfg.observable_type[-1]  # get x/y/z
+          axis = calculable.name[-1]  # get x/y/z
           induced_dipole_along_axis = calc_induced_dipole_along_axis(axis)
           # induced_dipole_z_decayed = induced_dipole_z * np.exp(-t / (cfg.time_frame * cfg.dt / 10))  # apply exponential decay to reduce noise in FT
           induced_dipole_along_axis_decayed = induced_dipole_along_axis * np.exp(
@@ -428,11 +378,11 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
 
     if need_save_pulses:
       pulses = [ic.pulses[i].get_laserpulse(t) for i in range(len(ic.pulses))]
-      pulse_history = calculation_globals.get_variable("pulse_history", create_if_missing=[])
+      pulse_history = globals.get_variable("pulse_history", create_if_missing=[])
       len1 = len(pulse_history)
       pulse_history.append((t, pulses))
       # confirm it is saved
-      test = calculation_globals.get_variable("pulse_history")
+      test = globals.get_variable("pulse_history")
       len2 = len(test)
       assert len2 == len1 + 1
       
@@ -447,8 +397,8 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
         #    .format(t, observable_values[-1][2], observable_values[-1][1], energy)
         # )
         pulse_history_last = "(not saved)"
-        if calculation_globals.get_variable("pulse_history", error_if_missing=False) is not None:
-          pulse_history_last = calculation_globals.get_variable("pulse_history")[-1]
+        if globals.get_variable("pulse_history", error_if_missing=False) is not None:
+          pulse_history_last = globals.get_variable("pulse_history")[-1]
         
         induced_dipoles = []
         for axis in [0,1,2]:
@@ -487,8 +437,6 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
         #   f"-> Time - {t:.3f} a.u. - Field - {pulse_history_last} a.u. - Dipoles x, y, z - "
         #   f"{dipoles_str} a.u. - Energy - {energy:.3f} a.u."
         # )
-  
-  results.observable_datas.extend(observable_datas)
   
   return results
   

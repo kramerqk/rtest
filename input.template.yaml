@@ -132,7 +132,7 @@ analysis:
   # For now, all pulses will be done once each in x, y and z direction 
   # in separate simulations to get the full polarizability tensor.
   # TODO plans for pump-probing
-  calculate_abosrption_spectrum: True
+  calculate_abosrption_spectrum: True # TODO make this a calculable, similar to observables with delays etc.
   # Then we do tdhf(input_config) which calls "tdhf_simulation(ic, output_config) -> output_config" 3 times and then returns
   # an overall output_config with the actualy full results and this can be given to plotter and results_saver etc.
   
@@ -140,7 +140,7 @@ analysis:
   # OBSERVABLES (optional)
   ###################################
   # Each observable must choose a unique type. Duplicate types are not allowed.
-  observables:
+  observables: # TODO call these calculables? merge with analysis.calculate_abosrption_spectrum
     # An observable definition consists of the following parameters:
     # 
     # Required:

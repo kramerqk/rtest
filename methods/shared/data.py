@@ -9,8 +9,11 @@ class Data:
     additional_info: dict  # Any additional information about the data
     check_duplicate_points: bool  # Whether to check for duplicate points
     
-    def __init__(self, data: np.ndarray, name: str, additional_info: dict, check_duplicate_points: bool):
-        self._data = data.tolist()
+    def __init__(self, data: np.ndarray | list, name: str, additional_info: dict, check_duplicate_points: bool):
+        if isinstance(data, np.ndarray):
+            self._data = data.tolist()
+        else:
+            self._data = data
         self.name = name
         self.additional_info = additional_info
         self.check_duplicate_points = check_duplicate_points
@@ -36,10 +39,10 @@ class Data:
                 raise ValueError("Data point dimension does not match existing data points.")
         self._data.append(point)
     
-    def get_data(self) -> np.ndarray:
-        """Get the data as a numpy array.
+    def get_data(self) -> list:
+        """Get the data.
         """
-        return np.array(self._data)
+        return self._data
 
 class DataHandler:
     _data_list: List[Data]  # List of Data objects
@@ -47,7 +50,7 @@ class DataHandler:
     def __init__(self, check_duplicate_points: bool = False):
         self._data_list = []
 
-    def add_data(self, data: 'Data'):
+    def _add_data(self, data: Data):
         """Add a Data object to the handler.
         """
         self._data_list.append(data)
@@ -60,7 +63,7 @@ class DataHandler:
                 raise ValueError(f"No data found with name: {name} and create_if_missing is False.")
             self._data_list.append(
                 Data(
-                    data=np.empty((0, len(point))), 
+                    data=[], 
                     name=name, additional_info={}, 
                     check_duplicate_points=False
                 )
@@ -71,7 +74,7 @@ class DataHandler:
                 data.add_data_point(point)
                 return
     
-    def get_data(self, name: str, error_if_missing=True) -> np.ndarray:
+    def get_data(self, name: str, error_if_missing=True) -> list:
         """Get the data for a specific Data object by name.
         """
         for data in self._data_list:
