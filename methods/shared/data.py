@@ -1,37 +1,48 @@
 import warnings
 import numpy as np
-from typing import List
+from typing import List, Literal
 
 # class that holds one data
 class Data:
-    _data: list # List of datapoints. F.e.: [time, value]
+    _data: list # List of datapoints. F.e.: [time, value] # TODO rename to _data_list
     name: str  # Name of the data
-    additional_info: dict  # Any additional information about the data
+    additional_info: dict | None  # Any additional information about the data
     check_duplicate_points: bool  # Whether to check for duplicate points
+    # TODO add dimension info and check everytime a point is added
     
-    def __init__(self, data: np.ndarray | list, name: str, additional_info: dict, check_duplicate_points: bool):
+    def __init__(self, name: str, data: np.ndarray | list | None= None, additional_info: dict | None = None, check_duplicate_points: bool = True):
         if isinstance(data, np.ndarray):
             self._data = data.tolist()
+        elif data is None:
+            self._data = []
         else:
             self._data = data
         self.name = name
         self.additional_info = additional_info
         self.check_duplicate_points = check_duplicate_points
 
-    def add_data_point(self, point: list):
+    def add_data_point(self, point: list, check_duplicate_points: bool = None):
         """Add a data point to the data structure.
         """
         # warning if there is already a point with (d-1) same values where d is the dimension of the data
-        if self.check_duplicate_points:
-            for existing_point in self._data:
-                num_different = 0
-                for i in range(len(point)-1):
-                    if existing_point[i] != point[i]:
-                        num_different += 1
-                    if num_different > 1:
-                        break
-                if num_different <= 1:
-                    raise ValueError("Error: Adding a data point with at least (d-1) same values as an existing point.")
+        if check_duplicate_points is None:
+            check_duplicate_points = self.check_duplicate_points
+        if check_duplicate_points:
+            prefix_len = len(point) - 1
+            if prefix_len > 0:
+                for existing_point in self._data:
+                    if len(existing_point) != len(point):
+                        raise ValueError("Data point dimension does not match existing data points.")
+                    same_prefix = True
+                    for i in range(prefix_len):
+                        if not existing_point[i] == point[i]:
+                            same_prefix = False
+                            break
+                    if same_prefix:
+                        print(f"Existing point: {existing_point}, New point: {point}")
+                        raise ValueError(
+                            "Error: Adding a data point with at least (d-1) same values as an existing point."
+                        )
             
         
         if len(self._data) > 0:
@@ -46,9 +57,11 @@ class Data:
 
 class DataHandler:
     _data_list: List[Data]  # List of Data objects
+    check_duplicate_points: bool  # Whether to check for duplicate points when adding new data points
 
     def __init__(self, check_duplicate_points: bool = False):
         self._data_list = []
+        self.check_duplicate_points = check_duplicate_points
 
     def _add_data(self, data: Data):
         """Add a Data object to the handler.
@@ -65,7 +78,7 @@ class DataHandler:
                 Data(
                     data=[], 
                     name=name, additional_info={}, 
-                    check_duplicate_points=False
+                    check_duplicate_points=self.check_duplicate_points
                 )
             )
 
@@ -74,12 +87,20 @@ class DataHandler:
                 data.add_data_point(point)
                 return
     
-    def get_data(self, name: str, error_if_missing=True) -> list:
-        """Get the data for a specific Data object by name.
+    def get_data(self, name: str, error_if_missing=True, type: Literal["List", "Data"]="List") -> list | Data | None:
+        """
+        Get the data for a specific Data object by name.
+        
+        Returns:
+            - list: The data points if found.
+            - None: If not found and error_if_missing is False.
         """
         for data in self._data_list:
             if data.name == name:
-                return data.get_data()
+                if type == "Data":
+                    return data
+                else:
+                    return data.get_data()
         if not error_if_missing:
             return None
         raise ValueError(f"No data found with name: {name}")

@@ -88,6 +88,9 @@ class _CalculationInterval:
 class _CalculationSchedule:
   """
   General-purpose when-to-calculate class + runtime tracking of calculated times.
+  
+  Partitions intervals, if provided, into an array of calculable times set apart by the specified delays.
+  Tracks which partition-times or individually specified calculation-times have already been calculated.
   """
 
   calculation_mode: Literal["all", "defined_times"]

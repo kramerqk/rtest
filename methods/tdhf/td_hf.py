@@ -188,6 +188,8 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
     time_frame (int): number of time steps
   Returns:
   """
+  
+  # debug_list = []
 
   # copy ic to save in results
   ic_copy = copy.deepcopy(ic)
@@ -344,9 +346,13 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
       # calculate induced dipole along each axis
       for axis in ["x", "y", "z"]:
         induced_dipole_along_axis = calc_induced_dipole_along_axis(axis)
+        induced_dipole_along_axis_decayed = induced_dipole_along_axis * np.exp(
+            -1.0 * 0.04 * t
+          )
+        # debug_list.append([axis, t, induced_dipole_along_axis_decayed])
         results.data_handler.add_data_point(
-          name=f"induced_dipole_{axis}",
-          point=[t, induced_dipole_along_axis],
+          name=f"absorption_induced_dipole_{axis}",
+          point=[t, induced_dipole_along_axis_decayed],
         )
     
     for calculable in ic.calculables:
@@ -373,6 +379,8 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
     need_save_pulses = any(
       [
         ic.calculate_absorption_spectrum,
+        # or if a pulse exists in ic.pulses
+        ic.pulses is not None and len(ic.pulses) > 0,
       ]
     )
 
@@ -381,10 +389,11 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
       pulse_history = globals.get_variable("pulse_history", create_if_missing=[])
       len1 = len(pulse_history)
       pulse_history.append((t, pulses))
-      # confirm it is saved
-      test = globals.get_variable("pulse_history")
-      len2 = len(test)
-      assert len2 == len1 + 1
+      
+      results.data_handler.add_data_point(
+        name="pulse_history",
+        point=(t, pulses),
+      )
       
 
     get_energy = True
@@ -437,6 +446,21 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
         #   f"-> Time - {t:.3f} a.u. - Field - {pulse_history_last} a.u. - Dipoles x, y, z - "
         #   f"{dipoles_str} a.u. - Energy - {energy:.3f} a.u."
         # )
+  
+  # # plot debug list
+  # import matplotlib.pyplot as plt
+  # fig, ax = plt.subplots()
+  # for axis in ["x", "y", "z"]:
+  #   if axis not in ["z"]:
+  #     continue
+  #   times = [item[1] for item in debug_list if item[0] == axis]
+  #   dipoles = [item[2] for item in debug_list if item[0] == axis]
+  #   ax.plot(times, dipoles, label=f"induced_dipole_{axis}")
+  # ax.set_xlabel("Time (a.u.)")
+  # ax.set_ylabel("Induced Dipole (a.u.)")
+  # ax.set_title("Induced Dipole vs Time")
+  # ax.legend()
+  # plt.show()
   
   return results
   
