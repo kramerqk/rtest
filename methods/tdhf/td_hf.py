@@ -10,8 +10,16 @@ import matplotlib.pyplot as plt
 from scipy.fft import fft, fftfreq
 
 from methods.shared.data import DataHandler
+from methods.shared.progress import generate_progress_bar_object, fmt_compact2
 from output.cubefile_generator import CubefileGenerator
-from rich.progress import track
+from rich.progress import (
+    Progress,
+    SpinnerColumn,
+    TextColumn,
+    BarColumn,
+    TimeElapsedColumn,
+    TimeRemainingColumn,
+)
 
 # TODO dont use sys path hack
 from pathlib import Path
@@ -142,6 +150,8 @@ def update_fock(
 def dm_differential_eq_from_EOM(t, dm, *args, **kwargs):
   """
   Updates Fock, calculates dm/dt using new fock. This can be used by propagator to propagate dm.
+  
+  In atomic units appears to be.
   """
   # fock = kwargs.get("fock")
 
@@ -286,166 +296,189 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
 
   # DEF TIME ARRAY
 
-  time = np.arange(0.0, ic.timeframe, ic.dt)
-
-  observable_values = []
+  time = np.arange(0.0, ic.timeframe+ic.dt, ic.dt)
 
   # TIME LOOP
+  
+  t_start = float(time[0]) if len(time) else 0.0
+  t_end = float(time[-1]) if len(time) else 0.0
+  au_to_fs = 0.02418884326505  # 1 a.u. time in femtoseconds
+  t_end_fs = t_end * au_to_fs
 
-  for t_idx, t in enumerate(track(time, description="[cyan]Propagating[/]")):  # TODO fix dt issue
-    # PROPAGATE DM
-    dm = propagators.runge_kutta_4(
-      t=t,
-      y=dm,
-      dt=ic.dt,
-      func=dm_differential_eq_from_EOM,
-      kwargs={
-        "hcore": hcore,
-        "eri_mo": eri_mo,
-        "dipole_operator": dipoles_operator,
-        "laser_pulses": ic.pulses,
-      },
-    )
-    fock = update_fock(
-      hcore=hcore,
-      eri_mo=eri_mo,
-      dm=dm,
-      dipole_operator=globals.get_variable("dipole_operator"),
-      laser_pulses=ic.pulses,
-      t=t,
+  with generate_progress_bar_object(time_units="fs", bar_width=30) as progress:
+    task = progress.add_task(
+      "Propagating",
+      total=len(time),
+      t=fmt_compact2(t_start),
+      t_start=fmt_compact2(t_start),
+      t_end=fmt_compact2(t_end),
+      t_fs=fmt_compact2(t_start * au_to_fs),
+      t_end_fs=fmt_compact2(t_end_fs),
     )
 
-    """
-     if t < 7:
-      out_dir = "./out"
-      # visualize density difference to dm0
-      rho, _ = visualize_density_threejs(
-        mol=mol,
-        C_mo=mean_field.mo_coeff,
-        D_mo=dm - dm0,  # your MO-basis density matrix
-        out_dir=out_dir,
-        nx=60,
-        ny=60,
-        nz=60,
-        padding=3.0,
-        symmetrize=True,
-        normalize=True,
-        stem=f"density_diff_t{t:.2f}",
+    update_every = max(1, len(time) // 200)  # update ~200 times max
+
+    # for t_idx, t in enumerate(time, description="[cyan]Propagating[/]")):  # TODO fix dt issue
+    for t_idx, t in enumerate(time):
+      
+      # UPDATE PROGRESS BAR
+      if t_idx % update_every == 0:
+        progress.update(task, t_fs=fmt_compact2(t * au_to_fs, strip_trailing=False))
+      progress.advance(task)
+      
+      # PROPAGATE DM
+      dm = propagators.runge_kutta_4(
+        t=t,
+        y=dm,
+        dt=ic.dt,
+        func=dm_differential_eq_from_EOM,
+        kwargs={
+          "hcore": hcore,
+          "eri_mo": eri_mo,
+          "dipole_operator": dipoles_operator,
+          "laser_pulses": ic.pulses,
+        },
       )
-      logger.info("Wrote assets to", out_dir) """
-    
-    #### CALCULATION OF OBSERVABLES ####
-    
-    def calc_induced_dipole_along_axis(axis: str) -> float:
-      axis_map = {"x": 0, "y": 1, "z": 2}
-      dipole_along_axis = -1.0 * np.einsum("ij,ij->", globals.get_variable("dipole_operator").operator.mo_matrix[axis_map[axis], :, :], np.real(dm))
-      induced_dipole_along_axis = dipole_along_axis - globals.get_variable("dipole_operator").init_values[axis_map[axis]]
-      return induced_dipole_along_axis
-    
-    if ic.calculate_absorption_spectrum:
-      # calculate induced dipole along each axis
-      for axis in ["x", "y", "z"]:
-        induced_dipole_along_axis = calc_induced_dipole_along_axis(axis)
-        induced_dipole_along_axis_decayed = induced_dipole_along_axis * np.exp(
-            -1.0 * 0.04 * t
-          )
-        # debug_list.append([axis, t, induced_dipole_along_axis_decayed])
-        results.data_handler.add_data_point(
-          name=f"absorption_induced_dipole_{axis}",
-          point=[t, induced_dipole_along_axis_decayed],
+      fock = update_fock(
+        hcore=hcore,
+        eri_mo=eri_mo,
+        dm=dm,
+        dipole_operator=globals.get_variable("dipole_operator"),
+        laser_pulses=ic.pulses,
+        t=t,
+      )
+
+      """
+      if t < 7:
+        out_dir = "./out"
+        # visualize density difference to dm0
+        rho, _ = visualize_density_threejs(
+          mol=mol,
+          C_mo=mean_field.mo_coeff,
+          D_mo=dm - dm0,  # your MO-basis density matrix
+          out_dir=out_dir,
+          nx=60,
+          ny=60,
+          nz=60,
+          padding=3.0,
+          symmetrize=True,
+          normalize=True,
+          stem=f"density_diff_t{t:.2f}",
         )
-    
-    for calculable in ic.calculables:
-      match calculable.name:
-        # case type starts with induced_dipole
-        case "induced_dipole_x" | "induced_dipole_y" | "induced_dipole_z":
-          # CALCULATE INDUCED DIPOLE ALONG AXIS
-          if not calculable.is_time_to_calculate(current_time=t):
-            continue
-          axis = calculable.name[-1]  # get x/y/z
+        logger.info("Wrote assets to", out_dir) """
+      
+      #### CALCULATION OF OBSERVABLES ####
+      
+      def calc_induced_dipole_along_axis(axis: str) -> float:
+        axis_map = {"x": 0, "y": 1, "z": 2}
+        dipole_along_axis = -1.0 * np.einsum("ij,ij->", globals.get_variable("dipole_operator").operator.mo_matrix[axis_map[axis], :, :], np.real(dm))
+        induced_dipole_along_axis = dipole_along_axis - globals.get_variable("dipole_operator").init_values[axis_map[axis]]
+        return induced_dipole_along_axis
+      
+      if ic.calculate_absorption_spectrum:
+        # calculate induced dipole along each axis
+        for axis in ["x", "y", "z"]:
           induced_dipole_along_axis = calc_induced_dipole_along_axis(axis)
-          # induced_dipole_z_decayed = induced_dipole_z * np.exp(-t / (cfg.time_frame * cfg.dt / 10))  # apply exponential decay to reduce noise in FT
           induced_dipole_along_axis_decayed = induced_dipole_along_axis * np.exp(
-            -1.0 * 0.04 * t
-          )  # apply exponential decay (lifespan of excited state)
-          # observable.add_data_point(value=induced_dipole_along_axis_decayed, time=t) TODO fix observable class
+              -1.0 * 0.04 * t
+            )
+          # debug_list.append([axis, t, induced_dipole_along_axis_decayed])
           results.data_handler.add_data_point(
-            name=f"induced_dipole_{axis}",
+            name=f"absorption_induced_dipole_{axis}",
             point=[t, induced_dipole_along_axis_decayed],
           )
-
-    get_field = True  # TODO make good data structure for observables (like a class or smth) so its cleaner to calculate and store
-
-    need_save_pulses = any(
-      [
-        ic.calculate_absorption_spectrum,
-        # or if a pulse exists in ic.pulses
-        ic.pulses is not None and len(ic.pulses) > 0,
-      ]
-    )
-
-    if need_save_pulses:
-      pulses = [ic.pulses[i].get_laserpulse(t) for i in range(len(ic.pulses))]
-      pulse_history = globals.get_variable("pulse_history", create_if_missing=[])
-      len1 = len(pulse_history)
-      pulse_history.append((t, pulses))
       
-      results.data_handler.add_data_point(
-        name="pulse_history",
-        point=(t, pulses),
+      for calculable in ic.calculables:
+        match calculable.name:
+          # case type starts with induced_dipole
+          case "induced_dipole_x" | "induced_dipole_y" | "induced_dipole_z":
+            # CALCULATE INDUCED DIPOLE ALONG AXIS
+            if not calculable.is_time_to_calculate(current_time=t):
+              continue
+            axis = calculable.name[-1]  # get x/y/z
+            induced_dipole_along_axis = calc_induced_dipole_along_axis(axis)
+            # induced_dipole_z_decayed = induced_dipole_z * np.exp(-t / (cfg.time_frame * cfg.dt / 10))  # apply exponential decay to reduce noise in FT
+            induced_dipole_along_axis_decayed = induced_dipole_along_axis * np.exp(
+              -1.0 * 0.04 * t
+            )  # apply exponential decay (lifespan of excited state)
+            # observable.add_data_point(value=induced_dipole_along_axis_decayed, time=t) TODO fix observable class
+            results.data_handler.add_data_point(
+              name=f"induced_dipole_{axis}",
+              point=[t, induced_dipole_along_axis_decayed],
+            )
+
+      get_field = True  # TODO make good data structure for observables (like a class or smth) so its cleaner to calculate and store
+
+      need_save_pulses = any(
+        [
+          ic.calculate_absorption_spectrum,
+          # or if a pulse exists in ic.pulses
+          ic.pulses is not None and len(ic.pulses) > 0,
+        ]
       )
-      
 
-    get_energy = True
-    if get_energy:
-      # energy = np.einsum("ij,ji->", fock, dm).real maybve also work?
-      energy = 0.5 * np.trace(hcore @ dm + fock @ dm) + mean_field.energy_nuc()
-      if ic.verbosity > 0:
-        # logger.debug_extra(
-        #    "-> Time - %.3f - Field - %.3f - Dipole - %.3f - Energy - %.3f"
-        #    .format(t, observable_values[-1][2], observable_values[-1][1], energy)
-        # )
-        pulse_history_last = "(not saved)"
-        if globals.get_variable("pulse_history", error_if_missing=False) is not None:
-          pulse_history_last = globals.get_variable("pulse_history")[-1]
+      if need_save_pulses:
+        pulses = [ic.pulses[i].get_laserpulse(t) for i in range(len(ic.pulses))]
+        pulse_history = globals.get_variable("pulse_history", create_if_missing=[])
+        len1 = len(pulse_history)
+        pulse_history.append((t, pulses))
         
-        induced_dipoles = []
-        for axis in [0,1,2]:
-          axis_map = {0: "x", 1: "y", 2: "z"}
-          if results.data_handler.get_data(f"induced_dipole_{axis_map[axis]}", error_if_missing=False) is not None:
-            induced_dipoles.append(results.data_handler.get_data(f"induced_dipole_{axis_map[axis]}")[-1][1]) # None if missing
-          else:
-            induced_dipoles.append(None)
-            
-        dipoles_str = r"\[" # because rich would interpret [ as starting a markup tag
-        dipoles_str += ", ".join(
-          "(not saved)" if x is None else f"{float(x):.6g}"
-          for x in induced_dipoles
+        results.data_handler.add_data_point(
+          name="pulse_history",
+          point=(t, pulses),
         )
-        dipoles_str += r"]"
         
-        # Pretty multi-line status message
-        e = energy
-        energy_str = (
-          f"{float(np.real(e)):.6g}{float(np.imag(e)):+.3g}j"
-          if np.iscomplexobj(e) and abs(np.imag(e)) > 0
-          else f"{float(np.real(e)):.6g}"
-        )
 
-        msg = "\n".join(
-          [
-            "TDHF step:",
-            f"  Time   : {t:.3f} a.u.",
-            f"  Field  : {pulse_history_last} a.u.",
-            f"  Dipoles: {dipoles_str} a.u.  (x, y, z)",
-            f"  Energy : {energy_str} a.u.",
-          ]
-        )
-        logger.debug_extra(msg)
-        # logger.debug_extra(
-        #   f"-> Time - {t:.3f} a.u. - Field - {pulse_history_last} a.u. - Dipoles x, y, z - "
-        #   f"{dipoles_str} a.u. - Energy - {energy:.3f} a.u."
-        # )
+      get_energy = True
+      if get_energy:
+        # energy = np.einsum("ij,ji->", fock, dm).real maybve also work?
+        energy = 0.5 * np.trace(hcore @ dm + fock @ dm) + mean_field.energy_nuc()
+        if ic.verbosity > 0:
+          # logger.debug_extra(
+          #    "-> Time - %.3f - Field - %.3f - Dipole - %.3f - Energy - %.3f"
+          #    .format(t, observable_values[-1][2], observable_values[-1][1], energy)
+          # )
+          pulse_history_last = "(not saved)"
+          if globals.get_variable("pulse_history", error_if_missing=False) is not None:
+            pulse_history_last = globals.get_variable("pulse_history")[-1]
+          
+          induced_dipoles = []
+          for axis in [0,1,2]:
+            axis_map = {0: "x", 1: "y", 2: "z"}
+            if results.data_handler.get_data(f"induced_dipole_{axis_map[axis]}", error_if_missing=False) is not None:
+              induced_dipoles.append(results.data_handler.get_data(f"induced_dipole_{axis_map[axis]}")[-1][1]) # None if missing
+            else:
+              induced_dipoles.append(None)
+              
+          dipoles_str = r"\[" # because rich would interpret [ as starting a markup tag
+          dipoles_str += ", ".join(
+            "(not saved)" if x is None else f"{float(x):.6g}"
+            for x in induced_dipoles
+          )
+          dipoles_str += r"]"
+          
+          # Pretty multi-line status message
+          e = energy
+          energy_str = (
+            f"{float(np.real(e)):.6g}{float(np.imag(e)):+.3g}j"
+            if np.iscomplexobj(e) and abs(np.imag(e)) > 0
+            else f"{float(np.real(e)):.6g}"
+          )
+
+          msg = "\n".join(
+            [
+              "TDHF step:",
+              f"  Time   : {t:.3f} a.u.",
+              f"  Field  : {pulse_history_last} a.u.",
+              f"  Dipoles: {dipoles_str} a.u.  (x, y, z)",
+              f"  Energy : {energy_str} a.u.",
+            ]
+          )
+          logger.debug_extra(msg)
+          # logger.debug_extra(
+          #   f"-> Time - {t:.3f} a.u. - Field - {pulse_history_last} a.u. - Dipoles x, y, z - "
+          #   f"{dipoles_str} a.u. - Energy - {energy:.3f} a.u."
+          # )
   
   # # plot debug list
   # import matplotlib.pyplot as plt

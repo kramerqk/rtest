@@ -63,8 +63,9 @@ def prepare_plot_data(results: SimulationResults, ic: InputConfig) -> List[PlotD
           plot_data_list.append(PlotData(axes_names=["time", f"induced_dipole_{axis}"], axes_units=["a.u.", "a.u."], data=dipole_data))
   
   # laser
+  # TODO for each pulse add plot data containing peak + surrounding values 
+  # (walk left and right until value < threshold, e.g. 1% of peak)
   if ic.pulses:
-    print("##########################################")
     # TODO calculate data array for each pulse individually and store them too as a PulsePlotData so they can be overlayed in the plot
     pulse_history: Data = results.data_handler.get_data(name="pulse_history", error_if_missing=True, type="Data") # [t, [p1(t), p2(t), ...]]
     for i, pulse in enumerate(ic.pulses):
@@ -88,9 +89,16 @@ def plot_results(plot_data_list: List[PlotData]):
   """
   Plot the given plot data.
   """
+  # TODO define plot sizes, f.e. big_plot = (10, 6), small_plot = half_size of big_plot, etc.
+  # such that f.e. we can plot small individual pulse plots underneith a big plot showing
+  # combined field such that big-plot-space has to be allocated n/4 times where n is #pulses
+  # TODO for every pulse timing, plot around that timing in one plot:
+  # - combined field
+  # - the pulse itself?
+  # - induced dipole and/or other observables
   print("Plotting results...")
   print(f"plot_data_list has {len(plot_data_list)} items.")
-  print(f"plot_data_list: {plot_data_list}")
+  print(f"plot_data_list: {[plot_data.data.name for plot_data in plot_data_list]}")
   for plot_data in plot_data_list:
     data: Data.Data = plot_data.data
     # TODO implement more than 2 dimensional plots
