@@ -1,4 +1,5 @@
-from methods.config.input_config import InputConfig
+from analysis.results_analysis import further_analysis
+from config.input_config import InputConfig
 from methods.tdhf.td_hf import tdhf
 from methods.tddft.td_dft import td_dft_simulation
 from plotting.plotter import plot_simulation_results
@@ -22,7 +23,8 @@ if __name__ == "__main__":
       results = td_dft_simulation(ic)
     case _:
       raise ValueError(f"Unknown simulation method: {ic.simulation_method}. Expected 'hf' or 'dft'.")
-
-  plot_simulation_results(results, ic)
+    
+  analysis_results = further_analysis(ic, results)
+  plot_simulation_results(analysis_results, ic)
 
 

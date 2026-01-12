@@ -47,7 +47,7 @@ system:
 
   # Reference molecule: A molecule-abbreviation with predefined coordinates in
   #       definitions/reference_molecules.yaml
-  # Examples: "H2", "H2O", "CO2"
+  # Options: "H2", "H2O", "CO2", "NH3", "2-Thiouracil", "Acrolerine" 
   reference_molecule: "H2"
 
   # molecule: A PySCF-format coordinate string (multiline or inline)
@@ -131,7 +131,8 @@ analysis:
   # For now, all pulses will be done once each in x, y and z direction 
   # in separate simulations to get the full polarizability tensor.
   # TODO plans for pump-probing
-  calculate_abosrption_spectrum: True # TODO make this a calculable, similar to observables with delays etc.
+  calculate_abosrption_spectrum: True 
+  # TODO make this a calculable, similar to observables with delays etc.
   # Then we do tdhf(input_config) which calls "tdhf_simulation(ic, output_config) -> output_config" 3 times and then returns
   # an overall output_config with the actualy full results and this can be given to plotter and results_saver etc.
   

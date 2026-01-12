@@ -2,8 +2,8 @@ import yaml
 
 # TODO: define reference molecules table
 
-from methods.config.config_schema import InputConfigModel
-from methods.config.pulse import Pulse
+from config.config_schema import InputConfigModel
+from methods.shared.pulse import Pulse
 from methods.shared.calculable import Calculable
 from output.cubefile_generator import CubefileGenerator
 # from config.reference_molecules import reference_molecules

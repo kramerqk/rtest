@@ -1,5 +1,10 @@
 from typing import Any, List
 
+# constants
+AU_TO_FS = 0.024188843265864 # https://en.wikipedia.org/wiki/Atomic_units
+HA_TO_EV = 27.2114
+SPEED_OF_LIGHT = 137.03599908410834
+
 class _VariablesNamespace:
     """Namespace for global variables."""
     

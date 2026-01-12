@@ -11,6 +11,7 @@ from scipy.fft import fft, fftfreq
 
 from methods.shared.data import DataHandler
 from methods.shared.progress import generate_progress_bar_object, fmt_compact2
+from methods.shared.results import SimulationResults
 from output.cubefile_generator import CubefileGenerator
 from rich.progress import (
     Progress,
@@ -29,8 +30,8 @@ sys.path.append(str(Path(__file__).resolve().parents[2]))
 from modules import propagators  # import the module
 #from settings import Cfg
 #from visualization.threejs_dm import visualize_density_threejs
-from methods.config.input_config import InputConfig
-from methods.config.pulse import Pulse
+from config.input_config import InputConfig
+from methods.shared.pulse import Pulse
 from methods.shared.calculable import Calculable
 import methods.shared.globals as globals
 
@@ -70,10 +71,6 @@ class DipoleOperator:
   def __init__(self, operator: Operator, init_values: list[float] = None):
     self.operator = operator
     self.init_values = init_values
-class SimulationResults:
-  def __init__(self, input_config: InputConfig = None, data_handler: DataHandler = None):
-    self.input_config = input_config
-    self.data_handler = data_handler
 
 def update_fock(
   hcore: np.ndarray, 
@@ -272,7 +269,6 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
     observable.observable_type.startswith("induced_dipole") for observable in ic.observable_cfgs
   ):
     # calculate dipole operator matrix in MO basis
-    pass
     _dipole_operator_ao = mol.intor("int1e_r")  # (3, nao, nao)
     _dipole_operator_mo = np.einsum(
       "xab,ap,bq->xpq",
@@ -302,8 +298,7 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
   
   t_start = float(time[0]) if len(time) else 0.0
   t_end = float(time[-1]) if len(time) else 0.0
-  au_to_fs = 0.02418884326505  # 1 a.u. time in femtoseconds
-  t_end_fs = t_end * au_to_fs
+  t_end_fs = t_end * globals.AU_TO_FS
 
   with generate_progress_bar_object(time_units="fs", bar_width=30) as progress:
     task = progress.add_task(
@@ -312,7 +307,7 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
       t=fmt_compact2(t_start),
       t_start=fmt_compact2(t_start),
       t_end=fmt_compact2(t_end),
-      t_fs=fmt_compact2(t_start * au_to_fs),
+      t_fs=fmt_compact2(t_start * globals.AU_TO_FS),
       t_end_fs=fmt_compact2(t_end_fs),
     )
 
@@ -323,7 +318,7 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
       
       # UPDATE PROGRESS BAR
       if t_idx % update_every == 0:
-        progress.update(task, t_fs=fmt_compact2(t * au_to_fs, strip_trailing=False))
+        progress.update(task, t_fs=fmt_compact2(t * globals.AU_TO_FS, strip_trailing=False))
       progress.advance(task)
       
       # PROPAGATE DM
@@ -375,19 +370,6 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
         induced_dipole_along_axis = dipole_along_axis - globals.get_variable("dipole_operator").init_values[axis_map[axis]]
         return induced_dipole_along_axis
       
-      if ic.calculate_absorption_spectrum:
-        # calculate induced dipole along each axis
-        for axis in ["x", "y", "z"]:
-          induced_dipole_along_axis = calc_induced_dipole_along_axis(axis)
-          induced_dipole_along_axis_decayed = induced_dipole_along_axis * np.exp(
-              -1.0 * 0.04 * t
-            )
-          # debug_list.append([axis, t, induced_dipole_along_axis_decayed])
-          results.data_handler.add_data_point(
-            name=f"absorption_induced_dipole_{axis}",
-            point=[t, induced_dipole_along_axis_decayed],
-          )
-      
       for calculable in ic.calculables:
         match calculable.name:
           # case type starts with induced_dipole
@@ -407,6 +389,24 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
               point=[t, induced_dipole_along_axis_decayed],
             )
 
+      if ic.calculate_absorption_spectrum:
+        # calculate induced dipole along each axis
+        for axis in ["x", "y", "z"]:
+          # check if already calculated above
+
+          induced_dipole_along_axis_stored = results.data_handler.get_data(f"induced_dipole_{axis}", error_if_missing=False)
+          if induced_dipole_along_axis_stored is not None:
+            if t == induced_dipole_along_axis_stored[-1][0]:
+              induced_dipole_along_axis_decayed = induced_dipole_along_axis_stored[-1][1]  # remove decay to get original value
+          else:
+            induced_dipole_along_axis = calc_induced_dipole_along_axis(axis)
+            induced_dipole_along_axis_decayed = induced_dipole_along_axis * np.exp(-1.0 * 0.04 * t)
+
+          results.data_handler.add_data_point(
+            name=f"absorption_induced_dipole_{axis}",
+            point=[t, induced_dipole_along_axis_decayed],
+          )
+          
       get_field = True  # TODO make good data structure for observables (like a class or smth) so its cleaner to calculate and store
 
       need_save_pulses = any(
@@ -418,15 +418,37 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
       )
 
       if need_save_pulses:
-        pulses = [ic.pulses[i].get_laserpulse(t) for i in range(len(ic.pulses))]
-        pulse_history = globals.get_variable("pulse_history", create_if_missing=[])
-        len1 = len(pulse_history)
-        pulse_history.append((t, pulses))
+        pulses_x = [ic.pulses[i].get_laserpulse(t) for i in range(len(ic.pulses)) if ic.pulses[i].axis == "x"]
+        pulses_y = [ic.pulses[i].get_laserpulse(t) for i in range(len(ic.pulses)) if ic.pulses[i].axis == "y"]
+        pulses_z = [ic.pulses[i].get_laserpulse(t) for i in range(len(ic.pulses)) if ic.pulses[i].axis == "z"]
+        
+        # pulse_history_x = globals.get_variable("pulse_history_x", create_if_missing=[])
+        # pulse_history_y = globals.get_variable("pulse_history_y", create_if_missing=[])
+        # pulse_history_z = globals.get_variable("pulse_history_z", create_if_missing=[])
+        
+        # pulse_history_x.append([t, pulses_x])
+        # pulse_history_y.append([t, pulses_y])
+        # pulse_history_z.append([t, pulses_z])
         
         results.data_handler.add_data_point(
-          name="pulse_history",
-          point=(t, pulses),
+          name="pulse_history_x",
+          point=[t, pulses_x],
+          create_if_missing=True,
         )
+        results.data_handler.add_data_point(
+          name="pulse_history_y",
+          point=[t, pulses_y],
+          create_if_missing=True,
+        )
+        results.data_handler.add_data_point(
+          name="pulse_history_z",
+          point=[t, pulses_z],
+          create_if_missing=True,
+        )
+        
+        pulse_history_last = [ic.pulses[i].get_laserpulse(t) for i in range(len(ic.pulses))]
+      else:
+        pulse_history_last = "(not saved)"
         
 
       get_energy = True
@@ -438,9 +460,9 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
           #    "-> Time - %.3f - Field - %.3f - Dipole - %.3f - Energy - %.3f"
           #    .format(t, observable_values[-1][2], observable_values[-1][1], energy)
           # )
-          pulse_history_last = "(not saved)"
-          if globals.get_variable("pulse_history", error_if_missing=False) is not None:
-            pulse_history_last = globals.get_variable("pulse_history")[-1]
+          # pulse_history_last = "(not saved)"
+          # if globals.get_variable("pulse_history", error_if_missing=False) is not None:
+          #   pulse_history_last = globals.get_variable("pulse_history")[-1]
           
           induced_dipoles = []
           for axis in [0,1,2]:
@@ -507,7 +529,11 @@ def tdhf(ic: InputConfig) -> SimulationResults:
   
   sim_results = td_hf_simulation(ic)
   
+  # we calculate absorption spectrum here from the formula given in mueller et al (https://doi.org/10.1002/jcc.26412) formula 14
+  # alpha_ij = my_j/E_i
+  # and we calculate only the trace of alpha to get the absorption spectrum
   # if ic.calculate_absorption_spectrum:
+
   
   #   # FORUIER TRANSFORM OF DIPOLE SIGNAL TO GET ABSORPTION SPECTRUM
 

@@ -207,6 +207,14 @@ class AnalysisConfig(BaseModel):
     calculate_absorption_spectrum: Optional[bool] = None
     observables: Dict[str, ObservableConfig] = Field(default_factory=dict)
 
+    @field_validator("observables", mode="before")
+    @classmethod
+    def coerce_none_to_empty_dict(cls, v):
+        """Treat explicit null as if the key was omitted."""
+        if v is None:
+            return {}
+        return v
+
 # ---------- PROPAGATION ----------
 
 class PropagationConfig(BaseModel):

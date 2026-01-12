@@ -63,7 +63,7 @@ class DataHandler:
         self._data_list = []
         self.check_duplicate_points = check_duplicate_points
 
-    def _add_data(self, data: Data):
+    def add_data(self, data: Data):
         """Add a Data object to the handler.
         """
         self._data_list.append(data)
