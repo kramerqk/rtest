@@ -5,7 +5,11 @@ import math
 import methods.shared.globals as globals
 from config.input_config import InputConfig
 import methods.shared.data as Data
+import logging
+# 1. Get Logger
+logger = logging.getLogger("Plotter")
 
+from methods.shared.pulse import Pulse
 from methods.shared.results import AnalysisResults
 from methods.tdhf.td_hf import SimulationResults
 
@@ -36,12 +40,66 @@ class PlotData:
       raise ValueError("Length of axes_names and axes_units must be the same.")
 
 class IndividualPulsePlotData(PlotData):
-  user_name: str
-  timing: float
+  pulse: Pulse
   
-  def __init__(self, pulse_user_name: int, axes_names: List[str], axes_units: List[str], data: Data.Data):
+  def __init__(self, pulse: Pulse, axes_names: List[str], axes_units: List[str], data: Data.Data):
     super().__init__(axes_names, axes_units, data)
-    self.pulse_user_name = pulse_user_name
+    self.pulse = pulse
+
+
+def _pad_xlim_by_fraction(
+  xlim: Tuple[float, float],
+  pad_fraction_of_range: float = 0.05,
+  min_x: float = -math.inf,
+  max_x: float = math.inf,
+) -> Tuple[float, float]:
+  """Pad the given xlim by a fraction of its range on both sides."""
+  xmin, xmax = xlim
+  x_range = xmax - xmin
+  if x_range <= 0:
+    return xlim
+  pad_left = pad_fraction_of_range * x_range
+  pad_right = pad_left
+  if (xmin - pad_left) < min_x:
+    pad_left = xmin - min_x
+  if (xmax + pad_right) > max_x:
+    pad_right = max_x - xmax
+  return (xmin - pad_left, xmax + pad_right)
+
+def _xlim_for_y_threshold(
+  x_vals: List[float],
+  y_vals: List[float],
+  *,
+  threshold_fraction_of_max: float = 0.05,
+  pad_fraction_of_range: float = 0.05,
+) -> Optional[Tuple[float, float]]:
+  """Return a padded (xmin, xmax) where y >= threshold_fraction_of_max * max(y).
+
+  This is meant for setting an *initial* zoom while still plotting all points.
+  Returns None if no sensible range can be determined.
+  """
+  if not x_vals or not y_vals:
+    return None
+  if len(x_vals) != len(y_vals):
+    raise ValueError("x_vals and y_vals must have the same length")
+
+  y_threshold = threshold_fraction_of_max * max(abs(y) for y in y_vals)
+  x_focus = [x for x, y in zip(x_vals, y_vals) if y >= y_threshold]
+  if not x_focus:
+    return None
+
+  xmin = min(x_focus)
+  xmax = max(x_focus)
+  if xmin == xmax:
+    return None
+
+  pad_left = pad_fraction_of_range * (xmax - xmin)
+  pad_right = pad_left
+  if pad_left > (xmin - min(x_vals)):
+    pad_left = xmin - min(x_vals)
+  if pad_right > (max(x_vals) - xmax):
+    pad_right = max(x_vals) - xmax
+  return (xmin - pad_left, xmax + pad_right)
 
 def prepare_plot_data(results: AnalysisResults, ic: InputConfig) -> List[PlotData]:
   """
@@ -54,7 +112,7 @@ def prepare_plot_data(results: AnalysisResults, ic: InputConfig) -> List[PlotDat
   # absorption spectrum
   if ic.calculate_absorption_spectrum:
     absorption_spectrum = results.data_handler.get_data(name="absorption_spectrum", error_if_missing=True, type="Data")
-    plot_data_list.append(PlotData(axes_names=["energy", "energy", "rel. Intensity"], axes_units=["Ha", "eV", "arb. Units"], data=absorption_spectrum))
+    plot_data_list.append(PlotData(axes_names=["energy", "energy", "Rel. Int."], axes_units=["Ha", "eV", "arb."], data=absorption_spectrum))
     
   # observables
   for calculable in ic.calculables:
@@ -79,29 +137,72 @@ def prepare_plot_data(results: AnalysisResults, ic: InputConfig) -> List[PlotDat
     field_spectrum_name = f"laser_field_{axis}_spectrum"
     field_spectrum_data = results.data_handler.get_data(name=field_spectrum_name, error_if_missing=False, type="Data")
     if field_spectrum_data is not None:
-      plot_data_list.append(PlotData(axes_names=["energy", "energy", "rel. Intensity"], axes_units=["Ha", "eV", "arb. Units"], data=field_spectrum_data))
+      plot_data_list.append(PlotData(axes_names=["energy", "energy", "Rel. Int."], axes_units=["Ha", "eV", "arb."], data=field_spectrum_data))
   
   # laser
   # TODO for each pulse add plot data containing peak + surrounding values 
   # (walk left and right until value < threshold, e.g. 1% of peak)
-  # if ic.pulses:
-  #   # TODO calculate data array for each pulse individually and store them too as a PulsePlotData so they can be overlayed in the plot
-  #   pulse_history: Data = results.data_handler.get_data(name="pulse_history", error_if_missing=True, type="Data") # [t, [p1(t), p2(t), ...]]
-  #   for i, pulse in enumerate(ic.pulses):
-  #     # extract data for this pulse
-  #     pulse_data = Data.Data(name=f"pulse_{i}")
-  #     for point in pulse_history.get_data():
-  #       t = point[0]
-  #       pulse_value = point[1][i]  # get the i-th pulse value at time t
-  #       pulse_data.add_data_point([t, pulse_value], check_duplicate_points=False)
+  if ic.pulses:
+    # list of Lists of values: [[time, [pulses_r]]] where pulses_r is list of pulse-intensities at that time
+    pulse_history_x = results.data_handler.get_data("pulse_history_x", type="List", error_if_missing=False) 
+    pulse_history_y = results.data_handler.get_data("pulse_history_y", type="List", error_if_missing=False)
+    pulse_history_z = results.data_handler.get_data("pulse_history_z", type="List", error_if_missing=False)
+    
+    # for each r create PlotData for the pulse
+
+    ic_x_pulses = [p for p in ic.pulses if p.axis == "x"]
+    ic_y_pulses = [p for p in ic.pulses if p.axis == "y"]
+    ic_z_pulses = [p for p in ic.pulses if p.axis == "z"]
+    ic_pulses_lists = [ic_x_pulses, ic_y_pulses, ic_z_pulses]
+    
+    for pulse in ic.pulses:
+      axis = pulse.axis
+      match axis:
+        case "x":
+          pulse_history = pulse_history_x
+          axis_idx = 0
+        case "y":
+          pulse_history = pulse_history_y
+          axis_idx = 1
+        case "z":
+          pulse_history = pulse_history_z
+          axis_idx = 2
+        case _:
+          continue  # invalid axis, skip
       
-  #     plot_data_list.append(IndividualPulsePlotData(
-  #       pulse_user_name=pulse.user_name,
-  #       axes_names=["time", "a.u."],
-  #       axes_units=["a.u.", "a.u."],
-  #       data=pulse_data
-  #     ))
-  
+      if pulse_history is None:
+        # give out a warning and skip
+        logger.warning(f"1 Pulse with user_name={pulse.user_name} has axis '{axis}' "
+                       f"but no pulse history data seems to have been recorded for this "
+                       "axis during simulation. Unclear if pulse was present. Pulse will not be plotted.")
+        
+      # extract data for this pulse
+      pulse_data_points = []
+      for point in pulse_history:
+        time = point[0]
+        pulses_at_time = point[1]  # list of pulse intensities at this time
+        # get index of this pulse in ic.pulses
+        pulse_index_axis = ic_pulses_lists[axis_idx].index(pulse)
+        if pulse_index_axis < len(pulses_at_time):
+          intensity = pulses_at_time[pulse_index_axis]
+          pulse_data_points.append([time, intensity])
+        else:
+          logger.warning(f"2 Pulse with user_name={pulse.user_name} has axis '{axis}' "
+                       f"but no pulse history data seems to have been recorded for this "
+                       "axis during simulation. Unclear if pulse was present. Pulse will not be plotted.")
+      
+      if not pulse_data_points:
+        continue
+      
+      # create Data object
+      pulse_data = Data.Data(data=pulse_data_points, name=f"pulse_{pulse.user_name}_history_{axis}", additional_info={})
+      plot_data_list.append(IndividualPulsePlotData(
+        pulse=pulse,
+        axes_names=["time", f'Pulse "{pulse.user_name}" intensity'],
+        axes_units=["a.u.", "a.u."],
+        data=pulse_data,
+      ))
+    
   return plot_data_list
 
 def plot_results(
@@ -111,7 +212,17 @@ def plot_results(
   dpi: int = 120,
   show: bool = True,
   figsize: Optional[Tuple[float, float]] = None,
+  *,
+  left_hspace: float = 0.25,
+  right_hspace: float = 0.20,
 ):
+  """
+  Plot the given plot data.
+
+  Args:
+    left_hspace: vertical spacing between subplots in the LEFT column (absorption + dipoles).
+    right_hspace: vertical spacing between subplots in the RIGHT column (laser spectra).
+  """
   """
   Plot the given plot data.
   
@@ -172,6 +283,32 @@ def plot_results(
     secax.set_xlabel("time [fs]", labelpad=secondary_labelpad)
     secax.tick_params(axis="x", which="both", pad=secondary_tickpad)
 
+  def _add_energy_ha_secondary_xaxis_under_primary(
+    ax: plt.Axes,
+    *,
+    offset_points: float = 34.0,
+    secondary_labelpad: float = 10.0,
+    secondary_tickpad: float = 6.0,
+  ) -> None:
+    """
+    Keep the PRIMARY x-axis at the bottom in eV.
+    Add a SECOND bottom x-axis underneath it in Ha (using globals.HA_TO_EV).
+    Assumes primary x is energy in eV.
+    """
+    ha_to_ev = float(getattr(globals, "HA_TO_EV", 27.211386245988))
+    ev_to_ha = 1.0 / ha_to_ev
+
+    def forward(x_ev):
+      return x_ev * ev_to_ha
+
+    def inverse(x_ha):
+      return x_ha * ha_to_ev
+
+    secax = ax.secondary_xaxis("bottom", functions=(forward, inverse))
+    secax.spines["bottom"].set_position(("outward", offset_points))
+    secax.set_xlabel("energy [Ha]", labelpad=secondary_labelpad)
+    secax.tick_params(axis="x", which="both", pad=secondary_tickpad)
+
   absorption_pd: Optional[PlotData] = next(
     (pd for pd in plot_data_list if pd.data.name == "absorption_spectrum"),
     None,
@@ -194,39 +331,87 @@ def plot_results(
   field_order = {"laser_field_x_spectrum": 0, "laser_field_y_spectrum": 1, "laser_field_z_spectrum": 2}
   field_spec_pds_sorted = sorted(field_spec_pds, key=lambda pd: field_order.get(pd.data.name, 99))
 
+  # NEW: collect individual pulse histories (time domain), grouped by axis
+  pulse_pds: List[IndividualPulsePlotData] = [
+    pd for pd in plot_data_list if isinstance(pd, IndividualPulsePlotData)
+  ]
+  pulse_pds_by_axis = {"x": [], "y": [], "z": []}
+  for pd in pulse_pds:
+    ax = getattr(pd.pulse, "axis", None)
+    if ax in pulse_pds_by_axis:
+      pulse_pds_by_axis[ax].append(pd)
+
+  # only add the three pulse plots if we actually have pulse data objects
+  pulse_rows = 3 if pulse_pds else 0
+
   order = {"induced_dipole_x": 0, "induced_dipole_y": 1, "induced_dipole_z": 2}
   dipole_pds_sorted = sorted(dipole_pds, key=lambda pd: order.get(pd.data.name, 99))
 
-  # IMPORTANT: absorption now takes TWO rows (eV + cm^-1)
+  # IMPORTANT: absorption now takes TWO rows (eV + wavelength)
   left_rows = (2 if absorption_pd is not None else 0) + len(dipole_pds_sorted)
-  right_rows = len(field_spec_pds_sorted)
+  right_rows = pulse_rows + len(field_spec_pds_sorted)
 
-  total_rows = max(left_rows, right_rows)
-  if total_rows == 0:
+  if left_rows == 0 and right_rows == 0:
     print("Nothing to plot.")
     return
 
   ncols = 2 if right_rows > 0 else 1
 
+  # Figure sizing: base height on the *max* stack, but keep columns independent via subgridspec.
   if figsize is None:
     width = fig_width * (1.75 if ncols == 2 else 1.0)
-    figsize = (width, row_height * total_rows)
+    height = row_height * max(left_rows, right_rows, 1)
+    figsize = (width, height)
 
-  fig, axes = plt.subplots(
-    nrows=total_rows,
-    ncols=ncols,
-    figsize=figsize,
-    dpi=dpi,
-    constrained_layout=True,
-  )
+  fig = plt.figure(figsize=figsize, dpi=dpi, constrained_layout=True)
 
-  # normalize axes to axes[r][c]
-  if total_rows == 1 and ncols == 1:
-    axes = [[axes]]
-  elif total_rows == 1 and ncols == 2:
-    axes = [list(axes)]
-  elif total_rows > 1 and ncols == 1:
-    axes = [[axes[r]] for r in range(total_rows)]
+  if ncols == 2:
+    outer = fig.add_gridspec(
+      nrows=1,
+      ncols=2,
+      width_ratios=(1.0, 1.0),
+      wspace=0.25,   # space between columns
+    )
+  else:
+    outer = fig.add_gridspec(nrows=1, ncols=1)
+
+  # Independent vertical stacks per column (this is the key change).
+  left_axes: List[plt.Axes] = []
+  right_axes: List[plt.Axes] = []
+
+  if left_rows > 0:
+    # If left is shorter than right, add a spacer row so left plots don't stretch.
+    left_extra = max(right_rows - left_rows, 0) if ncols == 2 else 0
+    if left_extra > 0:
+      gs_left = outer[0, 0].subgridspec(
+        nrows=left_rows + 1,
+        ncols=1,
+        height_ratios=[1] * left_rows + [left_extra],
+        hspace=left_hspace,
+      )
+      left_axes = [fig.add_subplot(gs_left[i, 0]) for i in range(left_rows)]
+      ax_spacer = fig.add_subplot(gs_left[left_rows, 0])
+      ax_spacer.axis("off")
+    else:
+      gs_left = outer[0, 0].subgridspec(nrows=left_rows, ncols=1, hspace=left_hspace)
+      left_axes = [fig.add_subplot(gs_left[i, 0]) for i in range(left_rows)]
+
+  if ncols == 2 and right_rows > 0:
+    # If right is shorter than left, add a spacer row so right plots stack at the top.
+    right_extra = max(left_rows - right_rows, 0)
+    if right_extra > 0:
+      gs_right = outer[0, 1].subgridspec(
+        nrows=right_rows + 1,
+        ncols=1,
+        height_ratios=[1] * right_rows + [right_extra],
+        hspace=right_hspace,
+      )
+      right_axes = [fig.add_subplot(gs_right[i, 0]) for i in range(right_rows)]
+      ax_spacer = fig.add_subplot(gs_right[right_rows, 0])
+      ax_spacer.axis("off")
+    else:
+      gs_right = outer[0, 1].subgridspec(nrows=right_rows, ncols=1, hspace=right_hspace)
+      right_axes = [fig.add_subplot(gs_right[i, 0]) for i in range(right_rows)]
 
   # -------------------------
   # LEFT COLUMN
@@ -234,8 +419,8 @@ def plot_results(
   r = 0
 
   # Absorption spectrum (top-left): eV bottom, Ha top
-  if absorption_pd is not None:
-    ax = axes[r][0]
+  if absorption_pd is not None and left_axes:
+    ax = left_axes[r]
 
     x, y = _to_xy(absorption_pd.data)
     if not x or not y:
@@ -243,20 +428,23 @@ def plot_results(
       ax.text(0.5, 0.5, "No data", ha="center", va="center", transform=ax.transAxes)
       ax.axis("off")
 
-      # also disable the wavelength axis slot
-      axes[r + 1][0].axis("off")
+      # also disable the wavelength axis slot (if present)
+      if r + 1 < len(left_axes):
+        left_axes[r + 1].axis("off")
     else:
-      # x is expected: [[x_ha, x_ev], ...]
       x_ev = [xi[1] for xi in x]
-
       ax.plot(x_ev, y, lw=1.5)
+
+      xlim = _xlim_for_y_threshold(x_ev, y, threshold_fraction_of_max=0.05)
+      if xlim is not None:
+        ax.set_xlim(*xlim)
       ax.set_title("Absorption spectrum")
       ax.set_xlabel("energy [eV]")
 
       if len(absorption_pd.axes_names) >= 3 and len(absorption_pd.axes_units) >= 3:
         ax.set_ylabel(f"{absorption_pd.axes_names[2]} [{absorption_pd.axes_units[2]}]")
       else:
-        ax.set_ylabel("intensity [arb. units]")
+        ax.set_ylabel("intensity [arb.]")
 
       ax.grid(True, alpha=0.25)
 
@@ -269,11 +457,9 @@ def plot_results(
       )
       secax.set_xlabel("energy [Ha]")
 
-      # Absorption spectrum directly underneath in wavelength [µm]
-      ax_um = axes[r + 1][0]
-
-      # Convert E[eV] -> λ[µm] using λ(µm) = 1.239841984 / E(eV)
-      ev_um = float(getattr(globals, "EV_UM", 1.239841984))  # fallback constant (eV*µm)
+      # Under-plot in wavelength [µm]
+      ax_um = left_axes[r + 1]
+      ev_um = float(getattr(globals, "EV_UM", 1.239841984))
       xy_um = [(ev_um / xe, yi) for xe, yi in zip(x_ev, y) if xe is not None and xe != 0.0]
 
       if not xy_um:
@@ -281,7 +467,6 @@ def plot_results(
         ax_um.text(0.5, 0.5, "No nonzero energies to convert", ha="center", va="center", transform=ax_um.transAxes)
         ax_um.axis("off")
       else:
-        # Wavelength decreases as energy increases; sort for a clean left-to-right line
         xy_um.sort(key=lambda t: t[0])
         x_um = [t[0] for t in xy_um]
         y_um = [t[1] for t in xy_um]
@@ -289,11 +474,14 @@ def plot_results(
         ax_um.plot(x_um, y_um, lw=1.5)
         ax_um.set_xlabel("wavelength [µm]")
 
-        # keep same y-label as above for consistency
+        xlim = _xlim_for_y_threshold(x_um, y_um, threshold_fraction_of_max=0.05)
+        if xlim is not None:
+          ax_um.set_xlim(*xlim)
+
         if len(absorption_pd.axes_names) >= 3 and len(absorption_pd.axes_units) >= 3:
           ax_um.set_ylabel(f"{absorption_pd.axes_names[2]} [{absorption_pd.axes_units[2]}]")
         else:
-          ax_um.set_ylabel("intensity [arb. units]")
+          ax_um.set_ylabel("intensity [arb.]")
 
         ax_um.grid(True, alpha=0.25)
 
@@ -302,17 +490,27 @@ def plot_results(
   # Dipoles below (left column)
   dipole_axes = []
   for pd in dipole_pds_sorted:
-    ax = axes[r][0]
+    if r >= len(left_axes):
+      break
+    ax = left_axes[r]
     dipole_axes.append(ax)
 
     x, y = _to_xy(pd.data)
     comp = pd.data.name.split("_")[-1]  # x/y/z
-    ax.plot(x, y, lw=1.2, label=f"induced_dipole_{comp}")
-    ax.set_ylabel(f"{pd.axes_names[1]} [{pd.axes_units[1]}]")
+
+    # REMOVE per-axis title; we add one shared title for the whole dipole block below
+    # ax.set_title(f"Induced dipole ({comp})")
+
+    ax.plot(x, y, lw=1.2, label=f"induced dipole ({comp})")
+    ax.set_ylabel(f"ind. dip. [{pd.axes_units[1]}]")
     ax.grid(True, alpha=0.25)
     ax.legend(loc="best")
 
     r += 1
+
+  # NEW: single shared title for the dipole block (like absorption: title on the first/top axis only)
+  if dipole_axes:
+    dipole_axes[0].set_title("Induced dipoles")
 
   if dipole_axes:
     fig.align_ylabels(dipole_axes)
@@ -328,62 +526,164 @@ def plot_results(
     ref = dipole_pds_sorted[0]
     dipole_axes[-1].set_xlabel(f"{ref.axes_names[0]} [{ref.axes_units[0]}]", labelpad=2)
     _add_time_fs_secondary_xaxis_under_primary(dipole_axes[-1], offset_points=40.0)
-    fig.subplots_adjust(bottom=0.22)
-
-  # Turn off unused left-column axes (if right column determines total_rows)
-  for rr in range(r, total_rows):
-    axes[rr][0].axis("off")
 
   # -------------------------
-  # RIGHT COLUMN: field spectra
+  # RIGHT COLUMN: pulses (time domain) + field spectra
   # -------------------------
-  if ncols == 2:
-    rr = 0
-    for pd in field_spec_pds_sorted:
-      ax = axes[rr][1]
+  if right_axes:
+    pulse_axes: List[plt.Axes] = right_axes[:pulse_rows] if pulse_rows > 0 else []
+    spec_axes: List[plt.Axes] = right_axes[pulse_rows:] if pulse_rows > 0 else right_axes
 
-      if pd.data.name.endswith("_x_spectrum"):
-        title = "Laser field spectrum (x)"
-      elif pd.data.name.endswith("_y_spectrum"):
-        title = "Laser field spectrum (y)"
-      elif pd.data.name.endswith("_z_spectrum"):
-        title = "Laser field spectrum (z)"
-      else:
-        title = pd.data.name
+    # ---- Pulses in time domain (top-right): one subplot per axis x/y/z
+    if pulse_axes:
+      # NEW: single shared title for the whole pulse-time block
+      pulse_axes[0].set_title("Laser pulses (time domain)")
 
-      x, y = _to_xy(pd.data)
-      if not x or not y:
-        ax.set_title(title)
-        ax.text(0.5, 0.5, "No data", ha="center", va="center", transform=ax.transAxes)
-        ax.axis("off")
-      else:
-        x_ev = [xi[1] for xi in x]  # [[Ha, eV], ...] -> eV for plotting
+      ref_time = []
+      for a in ("x", "y", "z"):
+        if pulse_pds_by_axis[a]:
+          ref_time, _ = _to_xy(pulse_pds_by_axis[a][0].data)
+          break
+      if not ref_time and pulse_pds:
+        ref_time, _ = _to_xy(pulse_pds[0].data)
+      if not ref_time:
+        ref_time = [0.0, 1.0]  # fallback
 
-        ax.plot(x_ev, y, lw=1.5)
-        ax.set_title(title)
-        ax.set_xlabel("energy [eV]")
+      for i, axis in enumerate(("x", "y", "z")):
+        if i >= len(pulse_axes):
+          break
+        ax = pulse_axes[i]
 
-        if len(pd.axes_names) >= 3 and len(pd.axes_units) >= 3:
-          ax.set_ylabel(f"{pd.axes_names[2]} [{pd.axes_units[2]}]")
-        else:
-          ax.set_ylabel("intensity [arb. units]")
+        # REMOVE per-axis title
+        # ax.set_title(f"Laser pulses (time domain) ({axis})")
 
         ax.grid(True, alpha=0.25)
 
-        # Secondary top axis: Ha
-        ha_to_ev = float(getattr(globals, "HA_TO_EV", 27.211386245988))
-        ev_to_ha = 1.0 / ha_to_ev
+        axis_pulses = pulse_pds_by_axis[axis]
+        if not axis_pulses:
+          ax.plot(ref_time, [0.0] * len(ref_time), lw=1.2, label=f"no pulses ({axis})")
+          ax.plot(ref_time, [0.0] * len(ref_time), lw=0.8, ls="--", c="k", label="total")
+          if len(ref_time) >= 2:
+            xmin0, xmax0 = min(ref_time), max(ref_time)
+            if xmin0 != xmax0:
+              ax.set_xlim(*_pad_xlim_by_fraction(
+                (xmin0, xmax0),
+                pad_fraction_of_range=0.05,
+                min_x=min(ref_time),
+                max_x=max(ref_time),
+              ))
+        else:
+          for ppd in axis_pulses:
+            t, val = _to_xy(ppd.data)
+            pulse_name = getattr(ppd.pulse, "user_name", ppd.data.name)
+            ax.plot(t, val, lw=1.2, label=f"{pulse_name} ({axis})")
 
-        secax = ax.secondary_xaxis(
-          "top",
-          functions=(lambda x_ev_val: x_ev_val * ev_to_ha, lambda x_ha_val: x_ha_val * ha_to_ev),
-        )
-        secax.set_xlabel("energy [Ha]")
+          total_by_t: dict[float, float] = {}
+          for ppd in axis_pulses:
+            t, v = _to_xy(ppd.data)
+            for ti, vi in zip(t, v):
+              total_by_t[ti] = total_by_t.get(ti, 0.0) + vi
 
-      rr += 1
+          t_total = sorted(total_by_t.keys())
+          y_total = [total_by_t[ti] for ti in t_total]
+          ax.plot(t_total, y_total, lw=0.8, ls="--", c="k", label="total")
 
-    for rr2 in range(rr, total_rows):
-      axes[rr2][1].axis("off")
+          xlims_axis: List[Tuple[float, float]] = []
+          for ppd in axis_pulses:
+            t, v = _to_xy(ppd.data)
+            xlim = _xlim_for_y_threshold(
+              t,
+              v,
+              threshold_fraction_of_max=0.05,
+              pad_fraction_of_range=0.00,
+            )
+            if xlim is not None:
+              xlims_axis.append(xlim)
+
+          if xlims_axis:
+            overall_xmin = min(x0 for x0, _ in xlims_axis)
+            overall_xmax = max(x1 for _, x1 in xlims_axis)
+            if overall_xmin != overall_xmax:
+              ax.set_xlim(*_pad_xlim_by_fraction(
+                (overall_xmin, overall_xmax),
+                pad_fraction_of_range=0.05,
+                min_x=min(ref_time),
+                max_x=max(ref_time),
+              ))
+
+        ax.set_ylabel("Rel. Int. [a.u.]")
+        ax.legend(loc="best")
+
+      pulse_axes[-1].set_xlabel("time [a.u.]", labelpad=2)
+
+    # ---- Field spectra (right column, below pulses)
+    if spec_axes:
+      # NEW: single shared title for the spectra block
+      spec_axes[0].set_title("Laser field spectra")
+
+      for rr, pd in enumerate(field_spec_pds_sorted):
+        if rr >= len(spec_axes):
+          break
+        ax = spec_axes[rr]
+
+        # Legend label (keep per-axis legend line label)
+        if pd.data.name.endswith("_x_spectrum"):
+          legend_label = "Laser field spectrum (x)"
+        elif pd.data.name.endswith("_y_spectrum"):
+          legend_label = "Laser field spectrum (y)"
+        elif pd.data.name.endswith("_z_spectrum"):
+          legend_label = "Laser field spectrum (z)"
+        else:
+          legend_label = pd.data.name
+
+        # REMOVE per-axis title
+        # ax.set_title(legend_label)
+
+        x, y = _to_xy(pd.data)
+        if not x or not y:
+          ax.text(0.5, 0.5, "No data", ha="center", va="center", transform=ax.transAxes)
+          ax.axis("off")
+        else:
+          x_ev = [xi[1] for xi in x]
+          ax.plot(x_ev, y, lw=1.5, label=legend_label)
+
+          if len(pd.axes_names) >= 3 and len(pd.axes_units) >= 3:
+            ax.set_ylabel(f"{pd.axes_names[2]} [{pd.axes_units[2]}]")
+          else:
+            ax.set_ylabel("intensity [arb.]")
+
+          ax.grid(True, alpha=0.25)
+          ax.legend(loc="best")
+
+      # KEEP: xlim calculation block stays as-is (but apply to spec_axes)
+      if field_spec_pds_sorted:
+        xlims = []
+        for pd in field_spec_pds_sorted:
+          x, y = _to_xy(pd.data)
+          x_ev = [xi[1] for xi in x]
+          xlim = _xlim_for_y_threshold(x_ev, y, threshold_fraction_of_max=0.05)
+          if xlim is not None:
+            xlims.append(xlim)
+
+        if xlims:
+          overall_xmin = min(xlim[0] for xlim in xlims)
+          overall_xmax = max(xlim[1] for xlim in xlims)
+          # pad
+          overall_xmin, overall_xmax = _pad_xlim_by_fraction((overall_xmin, overall_xmax), pad_fraction_of_range=0.05, min_x=min(x_ev), max_x=max(x_ev))
+          for ax in spec_axes:
+            ax.set_xlim(overall_xmin, overall_xmax)
+
+      # Make spectra share x like dipoles + add Ha axis BELOW only on bottom spectrum subplot
+      if len(spec_axes) >= 2:
+        base = spec_axes[0]
+        for ax in spec_axes[1:]:
+          ax.sharex(base)
+        for ax in spec_axes[:-1]:
+          ax.tick_params(labelbottom=False)
+
+      bottom_ax = spec_axes[-1]
+      bottom_ax.set_xlabel("energy [eV]", labelpad=2)
+      _add_energy_ha_secondary_xaxis_under_primary(bottom_ax, offset_points=40.0)
 
   if show:
     plt.show()
@@ -393,4 +693,12 @@ def plot_simulation_results(results: AnalysisResults, ic: InputConfig):
   Prepare and plot the simulation results based on the input configuration.
   """
   plot_data_list = prepare_plot_data(results, ic)
-  plot_results(plot_data_list)
+  # plot_results(plot_data_list, left_hspace=0.1, right_hspace=0.1)
+  plot_results(
+    plot_data_list,
+    fig_width=9.0,
+    row_height=1.5,
+    dpi=110,
+    left_hspace=0.13,
+    right_hspace=0.13,
+  )
