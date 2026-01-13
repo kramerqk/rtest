@@ -26,7 +26,7 @@ async function readCubefile(filename) {
   }
 }
 
-export async function readAllCubefiles(timesteps, nx, ny, nz) {
+export async function readAllCubefiles(timesteps, nx, ny, nz, filename) {
   const dataArray = new Array(timesteps)
 
   // The 'dataArray' has following structure:
@@ -34,7 +34,7 @@ export async function readAllCubefiles(timesteps, nx, ny, nz) {
   // Extraction logic based on the cubefile format
   for (let t = 0; t < timesteps; t++) {
 
-    const numbers = await readCubefile("../output/cubefile" + t + ".cube");
+    const numbers = await readCubefile("../output/" + filename + t + ".cube");
 
     dataArray[t] = new Array(nx);
     let index = 0;

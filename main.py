@@ -1,4 +1,5 @@
 from analysis.results_analysis import further_analysis
+from methods.shared.results import SimulationResults
 from config.input_config import InputConfig
 from methods.tdhf.td_hf import tdhf
 from methods.tddft.td_dft import td_dft_simulation
@@ -17,12 +18,12 @@ if __name__ == "__main__":
   
   logger.info(f"Starting simulation. Method: [bold cyan]{ic.simulation_method}[/]", extra={"markup": True})
   match ic.simulation_method:
-    case "hf":
-      results = tdhf(ic)
-    case "dft":
-      results = td_dft_simulation(ic)
+    case "hf" | "dft":
+      results: SimulationResults = tdhf(ic)
+    case "dft_not_von_neumann":
+      results: SimulationResults = tdhf(ic)
     case _:
-      raise ValueError(f"Unknown simulation method: {ic.simulation_method}. Expected 'hf' or 'dft'.")
+      raise ValueError(f"Unknown simulation method: {ic.simulation_method}. Expected 'hf', 'dft', or 'dft_not_von_neumann'.")
     
   analysis_results = further_analysis(ic, results)
   plot_simulation_results(analysis_results, ic)

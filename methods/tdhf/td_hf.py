@@ -41,23 +41,6 @@ import methods.shared.globals as globals
 import logging
 # 1. Get Logger
 logger = logging.getLogger("TDHF")
-
-# import lib
-
-# my_settings = td_hf.SettingClasses.Settings(
-#   dt=0.01,
-#   observables=[
-#     td_hf.SettingClasses.ObservableCfg(
-#       name="induced_dipole",
-#       time_between_calculations=td_hf.Operator(ao_matrix=np.eye(2)),
-#     )
-#   ]
-# )
-
-# td_hf_simulation(settings=lib.Settings(dt=0.01,))
-
-
-
 class Operator:
   def __init__(self, mo_matrix=None, ao_matrix=None):
     if mo_matrix is None and ao_matrix is None:
@@ -71,6 +54,13 @@ class DipoleOperator:
   def __init__(self, operator: Operator, init_values: list[float] = None):
     self.operator = operator
     self.init_values = init_values
+"""   def __init__(self, mo_matrix=None, ao_matrix=None, init_value=None):
+    super().__init__(mo_matrix=mo_matrix, ao_matrix=ao_matrix)
+    self.init_value = init_value """
+
+def mo_to_ao_dm(rt, dm_mo):
+  C = rt.mo_coeff
+  return C @ dm_mo @ C.T.conj()
 
 def update_fock(
   hcore: np.ndarray, 
@@ -78,7 +68,9 @@ def update_fock(
   dm: np.ndarray, 
   dipole_operator: DipoleOperator, 
   laser_pulses: List[Pulse], 
-  t: float
+  t: float,
+  mean_field,
+  DFT: bool
   ) -> np.ndarray:
   """
   Docstring for update_fock
@@ -98,19 +90,30 @@ def update_fock(
   :return: Updated Fock matrix: F[p,q] = <p|F|q>
   :rtype: np.ndarray
   """
-  
-  # CALCULATE FOCK FROM CURRENT (at time t) DM
+  if DFT:
+    # For DFT, we need to calculate the effective potential V_eff from the density matrix
+    # Convert dm from MO to AO basis
+    dm_ao = mo_to_ao_dm(mean_field, dm_mo=dm)
+    # Get V_eff in AO basis
+    veff_ao = mean_field.get_veff(dm=dm_ao)
+    # Convert V_eff back to MO basis
+    veff_mo = np.einsum("ab,ap,bq->pq", veff_ao, mean_field.mo_coeff, mean_field.mo_coeff, optimize="optimal")
+    # Construct Fock matrix
+    fock = np.array(hcore, dtype="complex")
+    fock += veff_mo
+  else:
+    # CALCULATE FOCK FROM CURRENT (at time t) DM
 
-  # add hcore (depends on basis functions only)
-  fock = np.array(hcore, dtype="complex")  # TODO make global so reuse memory
-  # add Coulomb term
-  fock += np.einsum("pqrs,pq->rs", eri_mo, dm)
-  # add Exchange term
-  fock -= 0.5 * np.einsum("prqs,pq->rs", eri_mo, dm)
-  # add Laser interaction
-  # (add dipole operator matrix, because H with electric field is
-  # H_old + E(t)*mu which, when expressed in basis form, is
-  # F = H_old_matrix - E(t)*mu_matrix)
+    # add hcore (depends on basis functions only)
+    fock = np.array(hcore, dtype="complex")  # TODO make global so reuse memory
+    # add Coulomb term
+    fock += np.einsum("pqrs,pq->rs", eri_mo, dm)
+    # add Exchange term
+    fock -= 0.5 * np.einsum("prqs,pq->rs", eri_mo, dm)
+    # add Laser interaction
+    # (add dipole operator matrix, because H with electric field is
+    # H_old + E(t)*mu which, when expressed in basis form, is
+    # F = H_old_matrix - E(t)*mu_matrix)
 
   # CALC LASER FIELD INTENSITY AT TIME T
   total_laser_E_x = 0.0
@@ -144,7 +147,7 @@ def update_fock(
 # DEF FOCK-DM COMMUTATOR FUNCTION
 
 
-def dm_differential_eq_from_EOM(t, dm, *args, **kwargs):
+def dm_differential_eq_from_EOM(t, dm, mean_field, DFT, *args, **kwargs):
   """
   Updates Fock, calculates dm/dt using new fock. This can be used by propagator to propagate dm.
   
@@ -170,6 +173,8 @@ def dm_differential_eq_from_EOM(t, dm, *args, **kwargs):
     dipole_operator=dipole_operator,
     laser_pulses=laser_pulses,
     t=t,
+    mean_field =mean_field,
+    DFT=DFT
   )
 
   if fock is None:
@@ -204,6 +209,14 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
     input_config=ic_copy,
     data_handler=DataHandler(check_duplicate_points=False),
   )
+  # Setup Simulation method using von neumann equation:
+  #if true -> use DFT, else HF
+  #DFT = ic.use_DFT
+  if ic.simulation_method == "dft":
+    DFT = True
+  else:
+    DFT = False
+    
   # DEFINE MOLECULE
 
   mol = gto.Mole()  # NOTE: Gaussian Type Orbitals
@@ -310,6 +323,34 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
       t_fs=fmt_compact2(t_start * globals.AU_TO_FS),
       t_end_fs=fmt_compact2(t_end_fs),
     )
+  # dm0_ao = mean_field.mo_coeff @ dm0 @ mean_field.mo_coeff.T.conj()
+
+  # # TIME LOOP
+  # for t_idx, t in enumerate(track(time, description="[cyan]Propagating[/]")):  # TODO fix dt issue
+  #   # PROPAGATE DM
+  #   dm = propagators.runge_kutta_4(
+  #     t=t,
+  #     y=dm,
+  #     dt=ic.dt,
+  #     func=dm_differential_eq_from_EOM,
+  #     kwargs={
+  #       "hcore": hcore,
+  #       "eri_mo": eri_mo,
+  #       "mean_field": mean_field,
+  #       "DFT": DFT,
+  #       "dipole_operator": dipole_operator,
+  #       "laser_pulses": ic.pulses,
+  #     },
+  #   )
+  #   fock = update_fock(
+  #     hcore=hcore,
+  #     eri_mo=eri_mo,
+  #     dm=dm,
+  #     dipole_operator=dipole_operator,
+  #     laser_pulses=ic.pulses,
+  #     t=t,
+  #     mean_field=mean_field,
+  #     DFT=DFT
 
     update_every = max(1, len(time) // 200)  # update ~200 times max
 
@@ -330,8 +371,10 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
         kwargs={
           "hcore": hcore,
           "eri_mo": eri_mo,
+          "mean_field": mean_field,
           "dipole_operator": dipoles_operator,
           "laser_pulses": ic.pulses,
+          "DFT": DFT,
         },
       )
       fock = update_fock(
@@ -340,27 +383,10 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
         dm=dm,
         dipole_operator=globals.get_variable("dipole_operator"),
         laser_pulses=ic.pulses,
+        mean_field=mean_field,
         t=t,
+        DFT=DFT
       )
-
-      """
-      if t < 7:
-        out_dir = "./out"
-        # visualize density difference to dm0
-        rho, _ = visualize_density_threejs(
-          mol=mol,
-          C_mo=mean_field.mo_coeff,
-          D_mo=dm - dm0,  # your MO-basis density matrix
-          out_dir=out_dir,
-          nx=60,
-          ny=60,
-          nz=60,
-          padding=3.0,
-          symmetrize=True,
-          normalize=True,
-          stem=f"density_diff_t{t:.2f}",
-        )
-        logger.info("Wrote assets to", out_dir) """
       
       #### CALCULATION OF OBSERVABLES ####
       
@@ -389,6 +415,8 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
               point=[t, induced_dipole_along_axis_decayed],
             )
 
+      # ic.cubefile_generator.write_metadata()
+      
       if ic.calculate_absorption_spectrum:
         # calculate induced dipole along each axis
         for axis in ["x", "y", "z"]:
@@ -529,41 +557,4 @@ def tdhf(ic: InputConfig) -> SimulationResults:
   
   sim_results = td_hf_simulation(ic)
   
-  # we calculate absorption spectrum here from the formula given in mueller et al (https://doi.org/10.1002/jcc.26412) formula 14
-  # alpha_ij = my_j/E_i
-  # and we calculate only the trace of alpha to get the absorption spectrum
-  # if ic.calculate_absorption_spectrum:
-
-  
-  #   # FORUIER TRANSFORM OF DIPOLE SIGNAL TO GET ABSORPTION SPECTRUM
-
-  #   nt = len()
-
-  #   induced_dipoles_w = fft(np.array([induced_dipole_at_time_t for val in sim_results.data_handler.get_data("induced_dipole_z")]))
-  #   field_w = fft(np.array([val[2](=tuple of fields) for val in observable_values]))[1 : nt // 2]
-  #   w = (fftfreq(n=nt))[1 : nt // 2] * ((2 * np.pi) / ic.dt)  # angular frequency
-  #   # w = fftfreq(len(time), cfg.dt)
-
-  #   # TODO reference to hf
-
-  #   ha_to_ev = 27.2114
-  #   speed_of_light = 137.03599908410834
-  #   spec = ((4.0 * w * np.pi) / speed_of_light) * np.imag(induced_dipoles_w / field_w)
-
-  #   # Plotting data
-  #   fig, axes = plt.subplots(1, 2, figsize=(10, 4))  # (rows, cols)
-
-  #   axes[0].plot(time, [val[1] for val in observable_values])
-  #   axes[0].set_xlabel("time / a.u.")
-  #   axes[0].set_ylabel("induced dipole / a.u.")
-
-  #   axes[1].plot(w[:100] * ha_to_ev, spec[:100])
-  #   axes[1].axvline(18.67125, color="black", linestyle="--", label="LR-TDHF")
-  #   axes[1].set_xlabel("energy / eV")
-  #   axes[1].set_ylabel("relative intensity / arb. unit")
-  #   axes[1].legend()
-
-  #   plt.tight_layout()
-  #   plt.show()
-    
   return sim_results

@@ -66,8 +66,8 @@ logger = logging.getLogger("CONFIG_SCHEMA")
 # ---------- SIMULATION ----------
 
 class SimulationConfig(BaseModel):
-    # Required, one of "hf" or "dft"
-    method: Literal["hf", "dft"]
+    # Required, one of "hf", "dft", or "dft_not_von_neumann"
+    method: Literal["hf", "dft", "dft_not_von_neumann"]
 
     # Verbosity, default 0, constrained to [0, 5]
     verbosity: int = 0

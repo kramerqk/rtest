@@ -30,7 +30,9 @@ simulation:
   # Simulation method (required).
   # Allowed values:
   #   * "hf"  : Hartree–Fock
-  #   * "dft" : Density Functional Theory
+  #   * "dft" : Density Functional Theory based on von Neumann equation
+  #   * "dft_not_von_neumann" : Density Functional Theory alternative method (non-von Neumann)
+
   method: "hf"
 
   # Verbosity level (optional, default: 0).
@@ -191,10 +193,7 @@ cubefile:
 
   # frames_interval (required if save = 1/True)
   # Save a cubefile every <frames_interval> simulation steps.
-  frames_interval: 50
-
-  # Density difference cutoff (optional, default: 0.001)
-  cutoff: 0.001
+  frames_interval: 500
 
   # Base filename for cubefile outputs (optional, default: "density_diff")
   filename: "density_diff"
