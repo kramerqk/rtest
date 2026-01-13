@@ -135,7 +135,12 @@ class TimeConfig(BaseModel):
 
 class ObservableConfig(BaseModel):
     # Allowed types
-    type: Literal["induced_dipole", "magnetic_moment"]
+    type: Literal[
+        "induced_dipole_x", 
+        "induced_dipole_y", 
+        "induced_dipole_z", 
+        "magnetic_moment",
+        ]
 
     # Default to 1 if not given
     calculation_intervals: list[tuple[float, float]] | tuple[float, float] | None = None
@@ -198,6 +203,17 @@ class ObservableConfig(BaseModel):
             self.calculation_mode = "defined_times"
         return self
 
+class AnalysisConfig(BaseModel):
+    calculate_absorption_spectrum: Optional[bool] = None
+    observables: Dict[str, ObservableConfig] = Field(default_factory=dict)
+
+    @field_validator("observables", mode="before")
+    @classmethod
+    def coerce_none_to_empty_dict(cls, v):
+        """Treat explicit null as if the key was omitted."""
+        if v is None:
+            return {}
+        return v
 
 # ---------- PROPAGATION ----------
 
@@ -269,7 +285,9 @@ class GaussianLaserPulse(BaseModel):
     standard_deviation: float = 0.2
 
     timing: float
-    axis: str  # you could restrict to Literal["x", "y", "z"] if you want
+    # axis that can be None
+    axis: str = Literal["x", "y", "z"]
+    # axis: str  # you could restrict to Literal["x", "y", "z"] if you want
 
     @field_validator("axis")
     @classmethod
@@ -336,16 +354,44 @@ class InputConfigModel(BaseModel):
     
     # not required sections
     laser: LaserConfig = Field(default_factory=LaserConfig)
-    observables: Dict[str, ObservableConfig] = Field(default_factory=dict)
+    # observables: Dict[str, ObservableConfig] = Field(default_factory=dict)
+    analysis: AnalysisConfig = Field(default_factory=AnalysisConfig)
     propagation: PropagationConfig = Field(default_factory=PropagationConfig)
 
     # validation across sections
     @model_validator(mode="after")
     def check_observables_and_reference_molecule(self):
+        
+        # Warning if calculate_absorption_spectrum is True but no pulses are defined
+        if self.analysis.calculate_absorption_spectrum is True:
+            total_pulses = sum(
+                len(pulse_dict)
+                for pulse_dict in [
+                    self.laser.pulses.gaussian_pulses,
+                    # TODO add other pulse types here when implemented
+                ]
+            )
+            if total_pulses == 0:
+                warnings.warn(
+                    "analysis.calculate_absorption_spectrum is True but no laser pulses are defined. ",
+                    UserWarning,
+                )
+        
+        # Resolve default for calculate_absorption_spectrum
+        if self.analysis.calculate_absorption_spectrum is None:
+            # Check if any pulses are defined
+            total_pulses = sum(
+                len(pulse_dict)
+                for pulse_dict in [
+                    self.laser.pulses.gaussian_pulses,
+                    # TODO add other pulse types here when implemented
+                ]
+            )
+            self.analysis.calculate_absorption_spectrum = (total_pulses > 0)
 
         # Ensure observables have unique 'type' (no duplicates)
         seen_types: dict[str, str] = {}
-        for name, obs in self.observables.items():
+        for name, obs in self.analysis.observables.items():
             if obs.type in seen_types:
                 first = seen_types[obs.type]
                 raise ValueError(
@@ -369,7 +415,7 @@ class InputConfigModel(BaseModel):
 
         # warning if calculation times/intervals lie outside of timeframe
         timeframe = self.time.timeframe
-        for name, obs in self.observables.items():
+        for name, obs in self.analysis.observables.items():
             if obs.calculation_times is not None:
                 for t in obs.calculation_times:
                     if not (0.0 <= t <= timeframe):
