@@ -204,6 +204,7 @@ class ObservableConfig(BaseModel):
         return self
 
 class AnalysisConfig(BaseModel):
+    approximate_absorption_spectrum: Optional[bool] = None
     calculate_absorption_spectrum: Optional[bool] = None
     observables: Dict[str, ObservableConfig] = Field(default_factory=dict)
 
@@ -362,6 +363,21 @@ class InputConfigModel(BaseModel):
     @model_validator(mode="after")
     def check_observables_and_reference_molecule(self):
         
+        # Warning if approximate_absorption_spectrum is True but no pulses are defined
+        if self.analysis.approximate_absorption_spectrum is True:
+            total_pulses = sum(
+                len(pulse_dict)
+                for pulse_dict in [
+                    self.laser.pulses.gaussian_pulses,
+                    # TODO add other pulse types here when implemented
+                ]
+            )
+            if total_pulses == 0:
+                warnings.warn(
+                    "analysis.approximate_absorption_spectrum is True but no laser pulses are defined. ",
+                    UserWarning,
+                )
+        
         # Warning if calculate_absorption_spectrum is True but no pulses are defined
         if self.analysis.calculate_absorption_spectrum is True:
             total_pulses = sum(
@@ -377,8 +393,8 @@ class InputConfigModel(BaseModel):
                     UserWarning,
                 )
         
-        # Resolve default for calculate_absorption_spectrum
-        if self.analysis.calculate_absorption_spectrum is None:
+        # Resolve default for approximate_absorption_spectrum
+        if self.analysis.approximate_absorption_spectrum is None:
             # Check if any pulses are defined
             total_pulses = sum(
                 len(pulse_dict)
@@ -387,7 +403,7 @@ class InputConfigModel(BaseModel):
                     # TODO add other pulse types here when implemented
                 ]
             )
-            self.analysis.calculate_absorption_spectrum = (total_pulses > 0)
+            self.analysis.approximate_absorption_spectrum = (total_pulses > 0)
 
         # Ensure observables have unique 'type' (no duplicates)
         seen_types: dict[str, str] = {}

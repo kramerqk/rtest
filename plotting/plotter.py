@@ -110,7 +110,7 @@ def prepare_plot_data(results: AnalysisResults, ic: InputConfig) -> List[PlotDat
   # Pick out to-be-plotted data based from results
   
   # absorption spectrum
-  if ic.calculate_absorption_spectrum:
+  if ic.approximate_absorption_spectrum:
     absorption_spectrum = results.data_handler.get_data(name="absorption_spectrum", error_if_missing=True, type="Data")
     plot_data_list.append(PlotData(axes_names=["energy", "energy", "Rel. Int."], axes_units=["Ha", "eV", "arb."], data=absorption_spectrum))
     
@@ -123,7 +123,7 @@ def prepare_plot_data(results: AnalysisResults, ic: InputConfig) -> List[PlotDat
           dipole_data = results.data_handler.get_data(name=calculable.name, error_if_missing=True, type="Data")
           plot_data_list.append(PlotData(axes_names=["time", f"induced_dipole_{axis}"], axes_units=["a.u.", "a.u."], data=dipole_data))
   
-  if ic.calculate_absorption_spectrum:
+  if ic.approximate_absorption_spectrum:
     # fill in missing induced_dipole_x/y/z plots using absorption_induced_dipole_x/y/z data if not already present
     for induced_dipole_r in ["induced_dipole_x", "induced_dipole_y", "induced_dipole_z"]:
       if induced_dipole_r in [pd.data.name for pd in plot_data_list]:

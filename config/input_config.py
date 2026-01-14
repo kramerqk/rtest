@@ -23,6 +23,7 @@ class InputConfig:
   # observable_cfgs: list[ObservableCfg] | None
   calculables: list[Calculable] | None
   # observables_data: list[ObservableData] | None
+  approximate_absorption_spectrum: bool | None
   calculate_absorption_spectrum: bool | None
   # eom: str
   propagation_method: str | None
@@ -49,6 +50,7 @@ class InputConfig:
     # self.observable_cfgs = []
     self.calculables = []
     # self.observables_data = []
+    self.approximate_absorption_spectrum = None
     self.calculate_absorption_spectrum = None
     # self.eom = None
     self.propagation_method = None
@@ -122,7 +124,8 @@ class InputConfig:
       
     # Analysis
 
-    self.calculate_absorption_spectrum = model.analysis.calculate_absorption_spectrum # TODO make this a calculable
+    self.approximate_absorption_spectrum = model.analysis.approximate_absorption_spectrum # TODO make this a calculable
+    self.calculate_absorption_spectrum = model.analysis.calculate_absorption_spectrum
 
     # Observables
     # self.observables_data = []

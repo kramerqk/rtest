@@ -16,7 +16,7 @@ def further_analysis(ic: InputConfig, sim_results: SimulationResults) -> Analysi
 
   analysis_results = AnalysisResults(super_object=sim_results)
 
-  if ic.calculate_absorption_spectrum:
+  if ic.approximate_absorption_spectrum:
     
     # FORUIER TRANSFORM OF DIPOLE SIGNAL TO GET ABSORPTION SPECTRUM
 

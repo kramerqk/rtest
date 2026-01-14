@@ -278,8 +278,8 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
   #   match observable.name:
   #     case "induced_dipole":
   # calc_spectrum = True
-  if ic.calculate_absorption_spectrum or any(
-    observable.observable_type.startswith("induced_dipole") for observable in ic.observable_cfgs
+  if ic.approximate_absorption_spectrum or any(
+    calculable.name.startswith("induced_dipole") for calculable in ic.calculables
   ):
     # calculate dipole operator matrix in MO basis
     _dipole_operator_ao = mol.intor("int1e_r")  # (3, nao, nao)
@@ -417,7 +417,7 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
 
       # ic.cubefile_generator.write_metadata()
       
-      if ic.calculate_absorption_spectrum:
+      if ic.approximate_absorption_spectrum:
         # calculate induced dipole along each axis
         for axis in ["x", "y", "z"]:
           # check if already calculated above
@@ -439,7 +439,7 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
 
       need_save_pulses = any(
         [
-          ic.calculate_absorption_spectrum,
+          ic.approximate_absorption_spectrum,
           # or if a pulse exists in ic.pulses
           ic.pulses is not None and len(ic.pulses) > 0,
         ]
@@ -548,13 +548,24 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
   return results
   
 
-def tdhf(ic: InputConfig) -> SimulationResults:
+def tdhf(ic: InputConfig) -> List[SimulationResults]:
   """Time-Dependent Hartree-Fock main function
   Args:
     ic (InputConfig): Input configuration for the TDHF simulation
   Returns:
   """
-  
-  sim_results = td_hf_simulation(ic)
+
+  sim_results = []
+
+  print(f"Calculate absorption spectrum: {ic.calculate_absorption_spectrum}")
+  # If calculate absorption spectrum is true we need to do 3 simulations, one for each axis
+  # for that all pulses are forced to be along that axis only TODO: better way?
+  if ic.calculate_absorption_spectrum:
+    for i in ["x", "y", "z"]:
+      pass
+  else:
+    sim_results.append(td_hf_simulation(ic))
+
+    
   
   return sim_results

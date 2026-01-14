@@ -21,7 +21,7 @@ if __name__ == "__main__":
     case "hf" | "dft":
       results: SimulationResults = tdhf(ic)
     case "dft_not_von_neumann":
-      results: SimulationResults = tdhf(ic)
+      results: SimulationResults = td_dft_simulation(ic)
     case _:
       raise ValueError(f"Unknown simulation method: {ic.simulation_method}. Expected 'hf', 'dft', or 'dft_not_von_neumann'.")
     
