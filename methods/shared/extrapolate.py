@@ -24,7 +24,7 @@ def _damped_cos_model(t, *params):
 def damped_cos_extrapolate(time, value, n_terms=1, train_fraction=0.8, n_steps=100, p0=None, bounds=None, maxfev=10000):
     """Fit and extrapolate a sum of damped-cosine functions.
 
-    Returns (ext_time, ext_values, params_opt, params_cov).
+    Returns (ext_time, ext_values).
     """
     time = np.asarray(time)
     value = np.asarray(value)
@@ -88,4 +88,4 @@ def damped_cos_extrapolate(time, value, n_terms=1, train_fraction=0.8, n_steps=1
     ext_time = np.arange(start, start + total_len * dt, dt)[:total_len]
     ext_values = _damped_cos_model(ext_time, *params_opt)
 
-    return ext_time, ext_values, params_opt, params_cov
+    return ext_time, ext_values
