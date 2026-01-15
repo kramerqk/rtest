@@ -555,16 +555,20 @@ def tdhf(ic: InputConfig) -> List[SimulationResults]:
   Returns:
   """
 
-  sim_results = []
+  sim_results_list = []
 
   print(f"Calculate absorption spectrum: {ic.calculate_absorption_spectrum}")
   # If calculate absorption spectrum is true we need to do 3 simulations, one for each axis
   # for that all pulses are forced to be along that axis only TODO: better way?
   if ic.calculate_absorption_spectrum:
-    for i in ["x", "y", "z"]:
-      pass
+    for a in ["x", "y", "z"]:
+      ic_copy = copy.deepcopy(ic)
+      # delete all pulses not along axis i
+      ic_copy.pulses = [pulse for pulse in ic.pulses if pulse.axis == a]
+      print(f"Calculating absorption spectrum along axis {a} with {len(ic_copy.pulses)} pulses")
+      sim_results_list.append(td_hf_simulation(ic_copy))
   else:
-    sim_results.append(td_hf_simulation(ic))
+    sim_results = td_hf_simulation(ic)
 
     
   
