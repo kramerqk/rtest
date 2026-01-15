@@ -104,7 +104,7 @@ laser:
       # Example pulse (names are arbitrary)
       pulse_1:
         timing: 0.0
-        axis: "x"
+        axis: [1,1,1]
         intensity: 2e-5
         center: 0.0
         standard_deviation: 0.2

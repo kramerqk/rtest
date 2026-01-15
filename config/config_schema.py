@@ -52,7 +52,7 @@ from __future__ import annotations
 # This enables forward references (f.e., referring to a class before it is defined) 
 # and reduces runtime overhead from evaluating annotations.
 
-from typing import Optional, Literal, Dict, Set
+from typing import List, Optional, Literal, Dict, Set
 
 import warnings
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -216,6 +216,20 @@ class AnalysisConfig(BaseModel):
             return {}
         return v
 
+    @model_validator(mode="after")
+    def check_absorption_spectrum_mutual_exclusivity(self):
+        """
+        Ensure that both approximate_absorption_spectrum and calculate_absorption_spectrum
+        cannot be True at the same time.
+        """
+        if (self.approximate_absorption_spectrum is True and 
+            self.calculate_absorption_spectrum is True):
+            raise ValueError(
+                "Both 'approximate_absorption_spectrum' and 'calculate_absorption_spectrum' "
+                "cannot be True at the same time. Choose one or the other."
+            )
+        return self
+
 # ---------- PROPAGATION ----------
 
 class PropagationConfig(BaseModel):
@@ -286,15 +300,15 @@ class GaussianLaserPulse(BaseModel):
     standard_deviation: float = 0.2
 
     timing: float
-    # axis that can be None
-    axis: str = Literal["x", "y", "z"]
+    # axis must be list of length 3 with floats
+    axis: List[float]
     # axis: str  # you could restrict to Literal["x", "y", "z"] if you want
 
     @field_validator("axis")
     @classmethod
-    def axis_not_empty(cls, v: str) -> str:
-        if not v:
-            raise ValueError("laser pulse axis cannot be empty")
+    def check_axis_length(cls, v: List[float]) -> List[float]:
+        if len(v) != 3:
+            raise ValueError("laser.pulses.*.axis must be a list of three floats")
         return v
 
 
@@ -390,6 +404,12 @@ class InputConfigModel(BaseModel):
             if total_pulses == 0:
                 warnings.warn(
                     "analysis.calculate_absorption_spectrum is True but no laser pulses are defined. ",
+                    UserWarning,
+                )
+            # warning if any other calculables are defined (they will be ignored)
+            if len(self.analysis.observables) > 0:
+                warnings.warn(
+                    "analysis.calculate_absorption_spectrum is True, so other observables will be ignored.",
                     UserWarning,
                 )
         

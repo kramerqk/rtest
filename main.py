@@ -1,3 +1,4 @@
+from typing import List
 from analysis.results_analysis import further_analysis
 from methods.shared.results import SimulationResults
 from config.input_config import InputConfig
@@ -19,7 +20,7 @@ if __name__ == "__main__":
   logger.info(f"Starting simulation. Method: [bold cyan]{ic.simulation_method}[/]", extra={"markup": True})
   match ic.simulation_method:
     case "hf" | "dft":
-      results: SimulationResults = tdhf(ic)
+      results: List[SimulationResults] = tdhf(ic)
     case "dft_not_von_neumann":
       results: SimulationResults = td_dft_simulation(ic)
     case _:

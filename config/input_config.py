@@ -1,7 +1,5 @@
 import yaml
 
-# TODO: define reference molecules table
-
 from config.config_schema import InputConfigModel
 from methods.shared.pulse import Pulse
 from methods.shared.calculable import Calculable
@@ -112,15 +110,19 @@ class InputConfig:
     # Laser options
     self.pulses = []
     for pulse_key, pulse in model.laser.pulses.gaussian_pulses.items():
-      pulse_i = Pulse(
-        user_name=pulse_key,
-        intensity=pulse.intensity,
-        standard_dev=pulse.standard_deviation,
-        center=pulse.center,
-        timing=pulse.timing,
-        axis=pulse.axis,
-      )
-      self.pulses.append(pulse_i)
+      axes = ["x", "y", "z"]
+      for i, axis_v in enumerate(pulse.axis):
+        if axis_v != 0:
+          a = axes[i]
+          pulse_i = Pulse(
+            user_name=pulse_key,
+            intensity=pulse.intensity * axis_v,
+            standard_dev=pulse.standard_deviation,
+            center=pulse.center,
+            timing=pulse.timing,
+            axis=a,
+          )
+          self.pulses.append(pulse_i)
       
     # Analysis
 
@@ -232,7 +234,6 @@ class InputConfig:
     Returns:
         pydantic_model: Validated input configuration model of type `InputConfigModel`.
     """
-    # TODO: implement input validation
     pydantic_model = InputConfigModel.model_validate(config_dict)
     return pydantic_model
   

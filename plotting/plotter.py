@@ -24,15 +24,17 @@ class PlotData:
   """"
   Holds the data for one of the graphs to be plotted.
   """
+  internal_plot_name: str = ""
   
   axes_names: List[str]
   axes_units: List[str]
   data: Data.Data
   
-  def __init__(self, axes_names: List[str], axes_units: List[str], data: Data.Data):
+  def __init__(self, axes_names: List[str], axes_units: List[str], data: Data.Data, internal_plot_name: str = ""):
     self.axes_names = axes_names
     self.axes_units = axes_units
     self.data = data
+    self.internal_plot_name = internal_plot_name
     
     # validate
     
@@ -105,103 +107,122 @@ def prepare_plot_data(results: AnalysisResults, ic: InputConfig) -> List[PlotDat
   """
   Select to-be-plotted data from the simulation results based on the input configuration.
   """
+  num_runs = len(results.sim_data_handlers)
+  
   plot_data_list: List[PlotData] = []
 
   # Pick out to-be-plotted data based from results
   
   # absorption spectrum
-  if ic.approximate_absorption_spectrum:
+  if ic.approximate_absorption_spectrum or ic.calculate_absorption_spectrum:
     absorption_spectrum = results.data_handler.get_data(name="absorption_spectrum", error_if_missing=True, type="Data")
     plot_data_list.append(PlotData(axes_names=["energy", "energy", "Rel. Int."], axes_units=["Ha", "eV", "arb."], data=absorption_spectrum))
-    
-  # observables
-  for calculable in ic.calculables:
-      match calculable.name:
-        # case type starts with induced_dipole
-        case "induced_dipole_x" | "induced_dipole_y" | "induced_dipole_z":
-          axis = calculable.name[-1]  # get x/y/z
-          dipole_data = results.data_handler.get_data(name=calculable.name, error_if_missing=True, type="Data")
-          plot_data_list.append(PlotData(axes_names=["time", f"induced_dipole_{axis}"], axes_units=["a.u.", "a.u."], data=dipole_data))
-  
-  if ic.approximate_absorption_spectrum:
-    # fill in missing induced_dipole_x/y/z plots using absorption_induced_dipole_x/y/z data if not already present
-    for induced_dipole_r in ["induced_dipole_x", "induced_dipole_y", "induced_dipole_z"]:
-      if induced_dipole_r in [pd.data.name for pd in plot_data_list]:
-        continue
-      else:
-        dipole_data = results.data_handler.get_data(name=f"absorption_{induced_dipole_r}", error_if_missing=True, type="Data")
-        plot_data_list.append(PlotData(axes_names=["time", f"induced_dipole_{induced_dipole_r[-1]}"], axes_units=["a.u.", "a.u."], data=dipole_data))
-      
+
   # laser fft
   for axis in ["x", "y", "z"]:
     field_spectrum_name = f"laser_field_{axis}_spectrum"
     field_spectrum_data = results.data_handler.get_data(name=field_spectrum_name, error_if_missing=False, type="Data")
     if field_spectrum_data is not None:
       plot_data_list.append(PlotData(axes_names=["energy", "energy", "Rel. Int."], axes_units=["Ha", "eV", "arb."], data=field_spectrum_data))
+    
+  # observables
+  for run in range(num_runs):
+    # go through all runs and pick out induced_dipole_x/y/z
+    for calculable in results.sim_input_configs[run].calculables:
+        match calculable.name:
+          # case type starts with induced_dipole
+          case "induced_dipole_x" | "induced_dipole_y" | "induced_dipole_z":
+            axis = calculable.name[-1]  # get x/y/z
+            dipole_data = results.sim_data_handlers[run].get_data(name=calculable.name, error_if_missing=True, type="Data")
+            plot_data_list.append(PlotData(
+              axes_names=["time", f"induced_dipole_{axis}"], 
+              axes_units=["a.u.", "a.u."], 
+              data=dipole_data,
+              internal_plot_name=f"run_{run}_induced_dipole_{axis}"))
+  
+  if ic.approximate_absorption_spectrum or ic.calculate_absorption_spectrum:
+    # fill in missing induced_dipole_x/y/z plots using absorption_induced_dipole_x/y/z data if not already present
+    for run in range(num_runs):
+      for induced_dipole_r in ["induced_dipole_x", "induced_dipole_y", "induced_dipole_z"]:
+        if induced_dipole_r in [pd.data.name for pd in plot_data_list]:
+          continue
+        else:
+          if ic.calculate_absorption_spectrum:
+            # look for absorption_induced_dipole_r in the specific run it should be stored
+            r_dict = {"x": 0, "y": 1, "z": 2}
+            if r_dict[induced_dipole_r[-1]] != run:
+              continue
+          dipole_data = results.sim_data_handlers[run].get_data(name=f"absorption_{induced_dipole_r}", error_if_missing=True, type="Data")
+          plot_data_list.append(PlotData(
+            axes_names=["time", f"induced_dipole_{induced_dipole_r[-1]}"],
+            axes_units=["a.u.", "a.u."], 
+            data=dipole_data,
+            internal_plot_name=f"run_{run}_absorption_{induced_dipole_r[-1]}"))
+      
   
   # laser
-  # TODO for each pulse add plot data containing peak + surrounding values 
-  # (walk left and right until value < threshold, e.g. 1% of peak)
-  if ic.pulses:
-    # list of Lists of values: [[time, [pulses_r]]] where pulses_r is list of pulse-intensities at that time
-    pulse_history_x = results.data_handler.get_data("pulse_history_x", type="List", error_if_missing=False) 
-    pulse_history_y = results.data_handler.get_data("pulse_history_y", type="List", error_if_missing=False)
-    pulse_history_z = results.data_handler.get_data("pulse_history_z", type="List", error_if_missing=False)
-    
-    # for each r create PlotData for the pulse
+  for run in range(num_runs):
+    ic = results.sim_input_configs[run]
+    if ic.pulses:
+      # list of Lists of values: [[time, [pulses_r]]] where pulses_r is list of pulse-intensities at that time
+      pulse_history_x = results.sim_data_handlers[run].get_data("pulse_history_x", type="List", error_if_missing=False)
+      pulse_history_y = results.sim_data_handlers[run].get_data("pulse_history_y", type="List", error_if_missing=False)
+      pulse_history_z = results.sim_data_handlers[run].get_data("pulse_history_z", type="List", error_if_missing=False)
+      
+      # for each r create PlotData for the pulse
 
-    ic_x_pulses = [p for p in ic.pulses if p.axis == "x"]
-    ic_y_pulses = [p for p in ic.pulses if p.axis == "y"]
-    ic_z_pulses = [p for p in ic.pulses if p.axis == "z"]
-    ic_pulses_lists = [ic_x_pulses, ic_y_pulses, ic_z_pulses]
-    
-    for pulse in ic.pulses:
-      axis = pulse.axis
-      match axis:
-        case "x":
-          pulse_history = pulse_history_x
-          axis_idx = 0
-        case "y":
-          pulse_history = pulse_history_y
-          axis_idx = 1
-        case "z":
-          pulse_history = pulse_history_z
-          axis_idx = 2
-        case _:
-          continue  # invalid axis, skip
+      ic_x_pulses = [p for p in ic.pulses if p.axis == "x"]
+      ic_y_pulses = [p for p in ic.pulses if p.axis == "y"]
+      ic_z_pulses = [p for p in ic.pulses if p.axis == "z"]
+      ic_pulses_lists = [ic_x_pulses, ic_y_pulses, ic_z_pulses]
       
-      if pulse_history is None:
-        # give out a warning and skip
-        logger.warning(f"1 Pulse with user_name={pulse.user_name} has axis '{axis}' "
-                       f"but no pulse history data seems to have been recorded for this "
-                       "axis during simulation. Unclear if pulse was present. Pulse will not be plotted.")
+      for pulse in ic.pulses:
+        axis = pulse.axis
+        match axis:
+          case "x":
+            pulse_history = pulse_history_x
+            axis_idx = 0
+          case "y":
+            pulse_history = pulse_history_y
+            axis_idx = 1
+          case "z":
+            pulse_history = pulse_history_z
+            axis_idx = 2
+          case _:
+            continue  # invalid axis, skip
         
-      # extract data for this pulse
-      pulse_data_points = []
-      for point in pulse_history:
-        time = point[0]
-        pulses_at_time = point[1]  # list of pulse intensities at this time
-        # get index of this pulse in ic.pulses
-        pulse_index_axis = ic_pulses_lists[axis_idx].index(pulse)
-        if pulse_index_axis < len(pulses_at_time):
-          intensity = pulses_at_time[pulse_index_axis]
-          pulse_data_points.append([time, intensity])
-        else:
-          logger.warning(f"2 Pulse with user_name={pulse.user_name} has axis '{axis}' "
-                       f"but no pulse history data seems to have been recorded for this "
-                       "axis during simulation. Unclear if pulse was present. Pulse will not be plotted.")
-      
-      if not pulse_data_points:
-        continue
-      
-      # create Data object
-      pulse_data = Data.Data(data=pulse_data_points, name=f"pulse_{pulse.user_name}_history_{axis}", additional_info={})
-      plot_data_list.append(IndividualPulsePlotData(
-        pulse=pulse,
-        axes_names=["time", f'Pulse "{pulse.user_name}" intensity'],
-        axes_units=["a.u.", "a.u."],
-        data=pulse_data,
-      ))
+        if pulse_history is None:
+          # give out a warning and skip
+          logger.warning(f"1 Pulse with user_name={pulse.user_name} has axis '{axis}' "
+                        f"but no pulse history data seems to have been recorded for this "
+                        "axis during simulation. Unclear if pulse was present. Pulse will not be plotted.")
+          
+        # extract data for this pulse
+        pulse_data_points = []
+        for point in pulse_history:
+          time = point[0]
+          pulses_at_time = point[1]  # list of pulse intensities at this time
+          # get index of this pulse in ic.pulses
+          pulse_index_axis = ic_pulses_lists[axis_idx].index(pulse)
+          if pulse_index_axis < len(pulses_at_time):
+            intensity = pulses_at_time[pulse_index_axis]
+            pulse_data_points.append([time, intensity])
+          else:
+            logger.warning(f"2 Pulse with user_name={pulse.user_name} has axis '{axis}' "
+                        f"but no pulse history data seems to have been recorded for this "
+                        "axis during simulation. Unclear if pulse was present. Pulse will not be plotted.")
+        
+        if not pulse_data_points:
+          continue
+        
+        # create Data object
+        pulse_data = Data.Data(data=pulse_data_points, name=f"pulse_{pulse.user_name}_history_{axis}", additional_info={})
+        plot_data_list.append(IndividualPulsePlotData(
+          pulse=pulse,
+          axes_names=["time", f'Pulse "{pulse.user_name}" intensity'],
+          axes_units=["a.u.", "a.u."],
+          data=pulse_data,
+        ))
     
   return plot_data_list
 
@@ -240,7 +261,7 @@ def plot_results(
     - Absorption spectrum on top (if present)
     - Induced dipoles below, each in its own subplot (if present)
       (dipole subplots share x-axis and use the same y-limits)
-    - TODO Individual laser pulses (if present) and overall laser field
+    - Individual laser pulses (if present) and overall laser field
   """
   print("Plotting results...")
   print(f"plot_data_list has {len(plot_data_list)} items.")

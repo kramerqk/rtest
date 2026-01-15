@@ -39,7 +39,7 @@ class Pulse:
     """
     Get the intensity of the laser pulse along it's specified axis at time t.
     """
-    pulse = self.intensity * np.exp(-0.5 * (time - self.center) ** 2 / self.standard_dev**2)
+    pulse = self.intensity * np.exp(-0.5 * (time - self.center - self.timing) ** 2 / self.standard_dev**2)
     return pulse
 
 
