@@ -24,6 +24,7 @@ class InputConfig:
   calculables: list[Calculable] | None
   # observables_data: list[ObservableData] | None
   calculate_absorption_spectrum: bool | None
+  extrapolate_induced_dipole: dict | None  # {"enabled": bool, "steps_beyond_timeframe": int}
   # eom: str
   propagation_method: str | None
   save: bool | None
@@ -50,6 +51,7 @@ class InputConfig:
     self.calculables = []
     # self.observables_data = []
     self.calculate_absorption_spectrum = None
+    self.extrapolate_induced_dipole = None
     # self.eom = None
     self.propagation_method = None
     self.save = False
@@ -123,6 +125,14 @@ class InputConfig:
     # Analysis
 
     self.calculate_absorption_spectrum = model.analysis.calculate_absorption_spectrum # TODO make this a calculable
+    
+    if model.analysis.extrapolate_induced_dipole is not None:
+      self.extrapolate_induced_dipole = {
+        "enabled": model.analysis.extrapolate_induced_dipole.enabled,
+        "steps_beyond_timeframe": model.analysis.extrapolate_induced_dipole.steps_beyond_timeframe
+      }
+    else:
+      self.extrapolate_induced_dipole = None
 
     # Observables
     # self.observables_data = []

@@ -4,6 +4,7 @@ from methods.shared.results import SimulationResults, AnalysisResults
 from scipy.fft import fft, fftfreq
 import methods.shared.globals as globals
 from methods.shared.data import Data, DataHandler
+from methods.shared.extrapolate import damped_cos_extrapolate
 
 def further_analysis(ic: InputConfig, sim_results: SimulationResults) -> AnalysisResults: # TODO change to potentially a List[SimulationResults]
   """
@@ -130,6 +131,34 @@ def further_analysis(ic: InputConfig, sim_results: SimulationResults) -> Analysi
           data=[[[w[i], w[i] * globals.HA_TO_EV], field_z_fft[i]] for i in range(len(w))],
         )
       )
-    
-   
+
+
+  # if ic.extrapolate_dipole_after_pulse:
+  if ic.extrapolate_induced_dipole is not None and ic.extrapolate_induced_dipole["enabled"]:
+    # DAMPED COSINE FIT AND EXTRAPOLATION OF DIPOLE SIGNAL AFTER PULSE TO REDUCE
+    for calculable in ic.calculables:
+      match calculable.name:
+        # case type starts with induced_dipole
+        case "induced_dipole_x" | "induced_dipole_y" | "induced_dipole_z":
+          dipole_data = sim_results.data_handler.get_data(calculable.name, type="List", error_if_missing=True)
+          times = [val[0] for val in dipole_data]
+          dipole_values = [val[1] for val in dipole_data]
+
+          # perform extrapolation
+          ext_times, ext_dipole_values = damped_cos_extrapolate(
+            time=times,
+            value=dipole_values,
+            n_terms=1,
+            train_fraction=1,
+            n_steps=ic.extrapolate_induced_dipole["steps_beyond_timeframe"], #TODO meake a user variable in yaml
+          )
+          print("length of ext times:", len(ext_times))
+          
+          # store extrapolated data
+          analysis_results.data_handler.add_data(
+            data=Data(
+              name=f"{calculable.name}_extrapolated",
+              data=[[ext_times[i], ext_dipole_values[i]] for i in range(len(ext_times))],
+            )
+          )
   return analysis_results
