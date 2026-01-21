@@ -5,7 +5,17 @@
 package.json
 package-lock.json
 *.swp
+.DS_STORE
 
 # cubefiles
 *.cube
 cubefile_meta.json
+
+#ignore input.yaml
+input.yaml
+
+# ignore venv
+.venv/
+
+# ignore Code explanation
+code_explanation.md

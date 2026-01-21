@@ -26,8 +26,7 @@ const voxelGroup = new THREE.Group();
 scene.add(voxelGroup);
 
 // Draws one cubefile / one timestep
-async function drawTimestep(t, cutoff) {
-  await dataArrayPromise.then((dataArray) => {
+async function drawTimestep(dataArray, t, cutoff, nx, ny, nz) {
     const data = dataArray[t];
 
     // Clear previous meshes
@@ -112,7 +111,6 @@ async function drawTimestep(t, cutoff) {
     [...posMeshes, ...negMeshes].forEach((m) => {
       m.instanceMatrix.needsUpdate = true;
     });
-  });
 }
 
 window.drawTimestep = drawTimestep;
@@ -170,22 +168,32 @@ function animate() {
 
 animate();
 
-// Copy from the 'animate_snippet.js' file:
-let numOfFrames = timesteps; // Equals number of cubefiles
-let sleepTime = 1000;        // In milliseconds
-let cutoff = 0.1;            // Cutoff value used for skipping small
-                             // absolute density differences
+import { readMetadata, readAllCubefiles } from "./cubefileReader.js";
 
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
 async function animateDensity() {
-  for (let i = 0; i < numOfFrames-1; i++) {
-    drawTimestep(i, cutoff);
+    
+  const jsonData = await readMetadata();
+  
+  const nx = jsonData.nx;
+  const ny = jsonData.ny;
+  const nz = jsonData.nz;
+  const timesteps = jsonData.timesteps;
+  const filename = jsonData.filename;
+  
+  const dataArray = await readAllCubefiles(timesteps, nx, ny, nz, filename);
+  
+  const cutoff = 0.000001;
+  const sleepTime = 500;
+  
+  for (let i = 0; i < timesteps-1; i++) {
+    drawTimestep(dataArray, i, cutoff, nx, ny, nz);
     console.log(`Running drawTimestep with i=${i}.`);
     await sleep(sleepTime);
   }
 }
 
-animateDensity();
+await animateDensity();

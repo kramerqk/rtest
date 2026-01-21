@@ -6,9 +6,10 @@ class Propagator:
   """
   This class is adapted from [sundnes2024]
   """
-  def __init__(self, f, dt):
+  def __init__(self, f, dt, func_kwargs={}):
     self.f = f
     self.dt = dt
+    self.func_kwargs = func_kwargs
 
   def set_initial_condition(self, u0, t0):
     self.u = u0
@@ -39,7 +40,7 @@ class RungeKutta(Propagator):
     for s in range(bt.stage):
       k_s = f(t + bt.c[s] * dt, \
               u + dt * sum([bt.a[s][j]*k[j] for j in range(bt.stage) \
-              if bt.a[s][j] != 0])) # only works for ERK
+              if bt.a[s][j] != 0]), **self.func_kwargs) # only works for ERK
       k.append(k_s)
 
     self.u =  u + self.dt * sum([bt.b[i]*k[i] for i in range(bt.stage)])
@@ -47,7 +48,7 @@ class RungeKutta(Propagator):
     return self.u, self.t
 
 class AdaptiveTimestepPropagator(Propagator):
-  def __init__(self, f, safety_factor, min_dt, max_dt, tolerance, accept="high", exponent=None):
+  def __init__(self, f, safety_factor, min_dt, max_dt, tolerance, accept="high", exponent=None, func_kwargs={}):
     self.f = f
     self.safety_factor = safety_factor
     self.min_dt = min_dt
@@ -56,6 +57,7 @@ class AdaptiveTimestepPropagator(Propagator):
     self.accept = accept
     self.exponent = exponent
     self.dt = 0.01
+    self.func_kwargs = func_kwargs
 
   def new_step_size(self, dt, local_error):
     """
@@ -115,7 +117,7 @@ class AdaptiveTimestepRungeKutta(AdaptiveTimestepPropagator):
     for s in range(bt.stage):
       k_s = f(t + bt.c[s] * dt, \
               u + dt * sum([bt.a[s][j]*k[j] for j in range(bt.stage) \
-              if bt.a[s][j] != 0])) # only works for ERK
+              if bt.a[s][j] != 0]), **self.func_kwargs) # only works for ERK
       k.append(k_s)
 
     low = self.u + self.dt * sum([bt.b_hat[i]*k[i] for i in range(bt.stage)])

@@ -1,0 +1,31 @@
+from analysis.results_analysis import further_analysis
+from methods.shared.results import SimulationResults
+from config.input_config import InputConfig
+from methods.tdhf.td_hf import tdhf
+from methods.tddft.td_dft import td_dft_simulation
+from plotting.plotter import plot_simulation_results
+import utils.custom_logging as c_logger
+import logging
+
+
+
+if __name__ == "__main__":
+  c_logger.setup_logging(verbosity=2)
+  ic = InputConfig(yaml_path="input.yaml", do_input_validation=True).load()
+  # Setup Logging & Warnings
+  c_logger.setup_logging(ic.verbosity)
+  logger = logging.getLogger("MAIN")
+  
+  logger.info(f"Starting simulation. Method: [bold cyan]{ic.simulation_method}[/]", extra={"markup": True})
+  match ic.simulation_method:
+    case "hf" | "dft":
+      results: SimulationResults = tdhf(ic)
+    case "dft_not_von_neumann":
+      results: SimulationResults = tdhf(ic)
+    case _:
+      raise ValueError(f"Unknown simulation method: {ic.simulation_method}. Expected 'hf', 'dft', or 'dft_not_von_neumann'.")
+    
+  analysis_results = further_analysis(ic, results)
+  plot_simulation_results(analysis_results, ic)
+
+
