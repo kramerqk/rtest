@@ -12,6 +12,7 @@ from scipy.fft import fft, fftfreq
 from methods.shared.data import DataHandler
 from methods.shared.progress import generate_progress_bar_object, fmt_compact2
 from methods.shared.results import SimulationResults
+from modules.propagators import *
 from output.cubefile_generator import CubefileGenerator
 from rich.progress import (
     Progress,
@@ -354,6 +355,32 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
 
     update_every = max(1, len(time) // 200)  # update ~200 times max
 
+    # Initialize propagator
+    func_kwargs={
+      "hcore": hcore,
+      "eri_mo": eri_mo,
+      "mean_field": mean_field,
+      "dipole_operator": dipoles_operator,
+      "laser_pulses": ic.pulses,
+      "DFT": DFT,
+      }
+    match ic.propagation_type:
+      case "rk":
+        propagator = RungeKutta(dm_differential_eq_from_EOM, ic.dt, func_kwargs=func_kwargs)
+      case "adaptive_rk":
+        """
+        propagator = AdaptiveTimestepRungeKutta(dm_differential_eq_from_EOM, \
+          ic.dt, ic.propagation_safety_factor, ic.min_dt, ic.max_dt, \
+          ic.propagation_tolerance, ic.propagation_accept, \
+          ic.propagation_exponent)
+        """
+        pass
+      case "magnus":
+        pass
+
+    propagator.set_initial_condition(dm0, 0)
+    propagator.set_method(ic.propagation_method)
+
     # for t_idx, t in enumerate(time, description="[cyan]Propagating[/]")):  # TODO fix dt issue
     for t_idx, t in enumerate(time):
       
@@ -363,20 +390,8 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
       progress.advance(task)
       
       # PROPAGATE DM
-      dm = propagators.runge_kutta_4(
-        t=t,
-        y=dm,
-        dt=ic.dt,
-        func=dm_differential_eq_from_EOM,
-        kwargs={
-          "hcore": hcore,
-          "eri_mo": eri_mo,
-          "mean_field": mean_field,
-          "dipole_operator": dipoles_operator,
-          "laser_pulses": ic.pulses,
-          "DFT": DFT,
-        },
-      )
+      dm, t, finished = propagator.solve(ic.timeframe+ic.dt)
+
       fock = update_fock(
         hcore=hcore,
         eri_mo=eri_mo,

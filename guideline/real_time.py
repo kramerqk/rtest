@@ -8,6 +8,7 @@ from pyscf import dft
 from pyscf.mp.mp2 import get_nocc, get_nmo
 
 from output.cubefile_generator import CubefileGenerator
+from modules.propagators import *
 
 einsum = lib.einsum
 
@@ -259,8 +260,19 @@ if __name__ == "__main__":
 
   counter = 0
   output_counter = 0
-  for t in time:
-    dm = step(tdhf.function, t, dm, dt)  # density matrix propagation using derivative
+
+  rk = RungeKutta(tdhf.function, 0.01)
+  rk.set_initial_condition(dm0,0)
+  rk.set_method("heun")
+
+  time = []
+
+  while True:
+
+    #dm = step(tdhf.function, t, dm, dt)  # density matrix propagation using derivative
+    dm, t, finished = rk.solve(tf)
+    if finished: break
+    time.append(t)
     iso = tdhf.induced_dipole_iso(dm=np.real(dm))
     f = tdhf.get_laserpulse(time=t)
     ind_dip = (iso - init) * np.exp(-1.0 * 0.04 * t)

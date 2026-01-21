@@ -165,6 +165,16 @@ class InputConfig:
 
     # Propagation options
     self.propagation_method = model.propagation.method
+    propagation_types = {
+      "forward_euler": "rk",
+      "explicit_midpoint": "rK",
+      "heun": "rk",
+      "rk4": "rk",
+      "euler_heun": "adaptive_rk",
+      "fehlberg": "adaptive_rk",
+      "magnus_carlsen": "magnus"
+    }
+    self.propagation_type = propagation_types[self.propagation_method]
 
   # def load_from_dict(self, config_dict):
   #   """
