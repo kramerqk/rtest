@@ -1,15 +1,19 @@
 import yaml
 import re
 
-fraction_pattern = re.compile(r"^(\d+)/(\d+)$")
+fraction_pattern = re.compile(r"^(-)?(\d+)\/(\d+)$")
 
 def fraction_constructor(loader, node):
   value = loader.construct_scalar(node)
   match = fraction_pattern.match(value)
   if match:
-    numerator = int(match.group(1))
-    denominator = int(match.group(2))
-    return numerator / denominator
+    numerator = int(match.group(2))
+    denominator = int(match.group(3))
+    val = numerator / denominator
+    if match.group(1) is not None: # contains '-'
+      val *= -1
+    return val
+
   else:
     return value
 

@@ -15,5 +15,9 @@ class ButcherTableau:
     self.c = data[method]["c"]
     self.stage = len(self.b)
 
+    # for adaptive timestep methods
+    if "b_hat" in data[method]:
+      self.b_hat = data[method]["b_hat"]
+
     # Sum of b_i needs to be 1 for convergence
     assert abs(sum(self.b)-1) < float(cfg["math"]["eps"]), "Sum of b_i does not equal 1"
