@@ -13,6 +13,7 @@ from methods.shared.data import DataHandler
 from methods.shared.progress import generate_progress_bar_object, fmt_compact2
 from methods.shared.results import SimulationResults
 from output.cubefile_generator import CubefileGenerator
+from output.molecule_writer import *
 from rich.progress import (
     Progress,
     SpinnerColumn,
@@ -224,6 +225,8 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
   mol.atom = ic.molecule  # geometry of molecule
   mol.basis = ic.basis  # basis set
   mol.build()  # build molecular orbital basis
+
+  write_molecule(mol)
 
   # CALCULATE DM0 USING RHF
 

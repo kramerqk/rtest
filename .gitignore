@@ -1,6 +1,7 @@
 **/__pycache__
 **/venv
 **/build
+**/node_modules
 *.egg-info
 package.json
 package-lock.json
