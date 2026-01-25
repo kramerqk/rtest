@@ -21,10 +21,63 @@ def _damped_cos_model(t, *params):
     return y
 
 
-def damped_cos_extrapolate(time, value, n_terms=1, train_fraction=0.8, n_steps=100, p0=None, bounds=None, maxfev=10000):
+def _default_bounds(n_terms: int):
+    lower = []
+    upper = []
+    for _ in range(n_terms):
+        lower.extend([-np.inf, 0.0, 0.0, -2 * np.pi])
+        upper.extend([np.inf, np.inf, np.inf, 2 * np.pi])
+    return (np.array(lower), np.array(upper))
+
+
+def _initial_guess_fft(time, y_train, n_terms: int):
+    """Simple FFT-based frequency guess + generic damping/phase guesses."""
+    dt = np.median(np.diff(time)) if len(time) > 1 else 1.0
+    dominant_w = 1.0
+    try:
+        yf = np.fft.rfft(y_train - np.mean(y_train))
+        xf = np.fft.rfftfreq(len(y_train), d=dt)
+        idx = np.argmax(np.abs(yf[1:])) + 1 if len(yf) > 1 else 0
+        dominant_w = 2 * np.pi * xf[idx] if idx > 0 else 1.0
+        if not np.isfinite(dominant_w) or dominant_w <= 0:
+            dominant_w = 1.0
+    except Exception:
+        dominant_w = 1.0
+
+    A_guess = (np.max(y_train) - np.min(y_train)) / 2.0 if len(y_train) > 0 else 1.0
+    gamma_guess = 0.01
+    phi_guess = 0.0
+
+    p0_list = []
+    for _ in range(n_terms):
+        p0_list.extend([A_guess / n_terms, gamma_guess, dominant_w, phi_guess])
+    return np.array(p0_list, dtype=float)
+
+
+def _rel_rmse(y_true, y_pred, eps=1e-12):
+    y_true = np.asarray(y_true, dtype=float)
+    y_pred = np.asarray(y_pred, dtype=float)
+    rmse = np.sqrt(np.mean((y_true - y_pred) ** 2))
+    scale = np.std(y_true)
+    return float(rmse / (scale + eps))
+
+
+def damped_cos_extrapolate(
+    time,
+    value,
+    n_terms=1,
+    train_fraction=0.8,
+    n_steps=100,
+    p0=None,
+    bounds=None,
+    maxfev=10000,
+    return_params=False,
+):
     """Fit and extrapolate a sum of damped-cosine functions.
 
-    Returns (ext_time, ext_values).
+    Returns:
+      - by default: (ext_time, ext_values)
+      - if return_params=True: (ext_time, ext_values, params_opt)
     """
     time = np.asarray(time)
     value = np.asarray(value)
@@ -43,41 +96,20 @@ def damped_cos_extrapolate(time, value, n_terms=1, train_fraction=0.8, n_steps=1
     t_train = time[:ntrain]
     y_train = value[:ntrain]
 
-    # default initial params: simple FFT-based guess for frequency
+    # initial params
     if p0 is None:
-        dt = np.median(np.diff(time)) if len(time) > 1 else 1.0
-        try:
-            yf = np.fft.rfft(y_train - np.mean(y_train))
-            xf = np.fft.rfftfreq(len(y_train), d=dt)
-            idx = np.argmax(np.abs(yf[1:])) + 1 if len(yf) > 1 else 0
-            dominant_w = 2 * np.pi * xf[idx] if idx > 0 else 1.0
-            if dominant_w <= 0:
-                dominant_w = 1.0
-        except Exception:
-            dominant_w = 1.0
-
-        A_guess = (np.max(y_train) - np.min(y_train)) / 2.0 if len(y_train) > 0 else 1.0
-        gamma_guess = 0.01
-        phi_guess = 0.0
-
-        p0_list = []
-        for _ in range(n_terms):
-            p0_list.extend([A_guess / n_terms, gamma_guess, dominant_w, phi_guess])
-        p0 = np.array(p0_list, dtype=float)
+        p0 = _initial_guess_fft(time, y_train, n_terms)
     else:
         p0 = np.asarray(p0, dtype=float)
 
-    # default bounds
+    # bounds
     if bounds is None:
-        lower = []
-        upper = []
-        for _ in range(n_terms):
-            lower.extend([-np.inf, 0.0, 0.0, -2 * np.pi])
-            upper.extend([np.inf, np.inf, np.inf, 2 * np.pi])
-        bounds = (np.array(lower), np.array(upper))
+        bounds = _default_bounds(n_terms)
 
     # perform fit
-    params_opt, params_cov = curve_fit(_damped_cos_model, t_train, y_train, p0=p0, bounds=bounds, maxfev=maxfev)
+    params_opt, _params_cov = curve_fit(
+        _damped_cos_model, t_train, y_train, p0=p0, bounds=bounds, maxfev=maxfev
+    )
 
     # build extended time axis and predict
     if len(time) < 2:
@@ -88,4 +120,62 @@ def damped_cos_extrapolate(time, value, n_terms=1, train_fraction=0.8, n_steps=1
     ext_time = np.arange(start, start + total_len * dt, dt)[:total_len]
     ext_values = _damped_cos_model(ext_time, *params_opt)
 
+    if return_params:
+        return ext_time, ext_values, params_opt
     return ext_time, ext_values
+
+
+def damped_cos_holdout_error(
+    time,
+    value,
+    n_terms=1,
+    train_fraction=2.0 / 3.0,
+    p0=None,
+    bounds=None,
+    maxfev=10000,
+):
+    """Fit on the first `train_fraction` of (time,value) and measure error on the remainder.
+
+    Returns:
+      (val_error, params_opt)
+
+    Intended for frequent 'should I stop?' checks with warm-start:
+      next_p0 = params_opt
+    """
+    time = np.asarray(time)
+    value = np.asarray(value)
+    if time.shape != value.shape:
+        raise ValueError("time and value must have the same shape")
+
+    if not (0.0 < train_fraction < 1.0):
+        raise ValueError("train_fraction must be in (0,1) for holdout validation")
+
+    n_terms = int(n_terms)
+    if n_terms < 1:
+        raise ValueError("n_terms must be >= 1")
+
+    n = len(time)
+    ntrain = max(3, int(n * train_fraction))
+    if ntrain >= n - 2:
+        raise ValueError("not enough points for a holdout segment")
+
+    t_train = time[:ntrain]
+    y_train = value[:ntrain]
+    t_val = time[ntrain:]
+    y_val = value[ntrain:]
+
+    if p0 is None:
+        p0 = _initial_guess_fft(time, y_train, n_terms)
+    else:
+        p0 = np.asarray(p0, dtype=float)
+
+    if bounds is None:
+        bounds = _default_bounds(n_terms)
+
+    params_opt, _ = curve_fit(
+        _damped_cos_model, t_train, y_train, p0=p0, bounds=bounds, maxfev=maxfev
+    )
+
+    y_val_pred = _damped_cos_model(t_val, *params_opt)
+    err = _rel_rmse(y_val, y_val_pred)
+    return err, params_opt

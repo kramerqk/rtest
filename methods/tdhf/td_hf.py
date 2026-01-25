@@ -10,6 +10,7 @@ import matplotlib.pyplot as plt
 from scipy.fft import fft, fftfreq
 
 from methods.shared.data import DataHandler
+from methods.shared.extrapolate import damped_cos_holdout_error
 from methods.shared.progress import generate_progress_bar_object, fmt_compact2
 from methods.shared.results import SimulationResults
 from modules.propagators import *
@@ -308,14 +309,47 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
     # globals.dipole_operator = dipoles_operator
 
   # DEF TIME ARRAY
-
   time = np.arange(0.0, ic.timeframe+ic.dt, ic.dt)
 
   # TIME LOOP
-  
   t_start = float(time[0]) if len(time) else 0.0
   t_end = float(time[-1]) if len(time) else 0.0
   t_end_fs = t_end * globals.AU_TO_FS
+
+  # ----------------------------
+  # SIMPLE extrapolation stop-check state (first trial)
+  # ----------------------------
+  extrap_enabled = False
+
+  # knobs (start conservative; tune later)
+  extrap_n_terms = 1
+  extrap_train_fraction = 2.0 / 3.0
+  extrap_min_points = 80
+  extrap_check_every = 25
+  extrap_error_tol = 1e-3
+  extrap_patience = 3
+  extrap_maxfev = 10000
+
+  # track relevant series names
+  series_to_check = []
+  for calculable in ic.calculables:
+    if calculable.name in ("induced_dipole_x", "induced_dipole_y", "induced_dipole_z"):
+      axis = calculable.name[-1]
+      series_to_check.append(f"induced_dipole_{axis}")
+
+  if ic.calculate_absorption_spectrum:
+    for axis in ["x", "y", "z"]:
+      series_to_check.append(f"absorption_induced_dipole_{axis}")
+
+  # de-duplicate (preserve order)
+  _seen = set()
+  series_to_check = [s for s in series_to_check if not (s in _seen or _seen.add(s))]
+
+  # per-series state: warm-start params + consecutive-pass count + next check index
+  extrap = {
+    name: {"p0": None, "ok": 0, "next_n": extrap_min_points, "done": False}
+    for name in series_to_check
+  }
 
   with generate_progress_bar_object(time_units="fs", bar_width=30) as progress:
     task = progress.add_task(
@@ -433,12 +467,16 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
             if not calculable.is_time_to_calculate(current_time=t):
               continue
             axis = calculable.name[-1]  # get x/y/z
+            
+            # Skip if already converged
+            series_name = f"induced_dipole_{axis}"
+            if extrap_enabled and extrap.get(series_name, {}).get("done", False):
+              continue
+            
             induced_dipole_along_axis = calc_induced_dipole_along_axis(axis)
-            # induced_dipole_z_decayed = induced_dipole_z * np.exp(-t / (cfg.time_frame * cfg.dt / 10))  # apply exponential decay to reduce noise in FT
             induced_dipole_along_axis_decayed = induced_dipole_along_axis * np.exp(
               -1.0 * 0.04 * t
-            )  # apply exponential decay (lifespan of excited state)
-            # observable.add_data_point(value=induced_dipole_along_axis_decayed, time=t) TODO fix observable class
+            )
             results.data_handler.add_data_point(
               name=f"induced_dipole_{axis}",
               point=[t, induced_dipole_along_axis_decayed],
@@ -447,12 +485,17 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
       if ic.calculate_absorption_spectrum:
         # calculate induced dipole along each axis
         for axis in ["x", "y", "z"]:
+          series_name = f"absorption_induced_dipole_{axis}"
+          
+          # Skip if already converged
+          if extrap_enabled and extrap.get(series_name, {}).get("done", False):
+            continue
+          
           # check if already calculated above
-
           induced_dipole_along_axis_stored = results.data_handler.get_data(f"induced_dipole_{axis}", error_if_missing=False)
           if induced_dipole_along_axis_stored is not None:
             if t == induced_dipole_along_axis_stored[-1][0]:
-              induced_dipole_along_axis_decayed = induced_dipole_along_axis_stored[-1][1]  # remove decay to get original value
+              induced_dipole_along_axis_decayed = induced_dipole_along_axis_stored[-1][1]
           else:
             induced_dipole_along_axis = calc_induced_dipole_along_axis(axis)
             induced_dipole_along_axis_decayed = induced_dipole_along_axis * np.exp(-1.0 * 0.04 * t)
@@ -461,8 +504,67 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
             name=f"absorption_induced_dipole_{axis}",
             point=[t, induced_dipole_along_axis_decayed],
           )
+
+      # ----------------------------
+      # EXTRAPOLATION CHECK
+      # ----------------------------
+      if extrap_enabled and len(series_to_check) > 0:
+        all_done = True
+        for name in series_to_check:
+          st = extrap[name]
           
-      get_field = True  # TODO make good data structure for observables (like a class or smth) so its cleaner to calculate and store
+          # Already marked done
+          if st["done"]:
+            continue
+          
+          # Not done yet - check convergence
+          all_done = False
+          
+          # Check if we have enough points and it's time to check
+          data = results.data_handler.get_data(name, error_if_missing=False)
+          if data is None or len(data) < st["next_n"]:
+            continue
+          
+          # Perform holdout validation
+          arr = np.array(data)
+          t_arr = arr[:, 0]
+          v_arr = arr[:, 1]
+          
+          try:
+            err, p_opt = damped_cos_holdout_error(
+              t_arr,
+              v_arr,
+              n_terms=extrap_n_terms,
+              train_fraction=extrap_train_fraction,
+              p0=st["p0"],
+              maxfev=extrap_maxfev,
+            )
+            
+            # Update warm-start params
+            st["p0"] = p_opt
+            
+            # Check if error is acceptable
+            if err < extrap_error_tol:
+              st["ok"] += 1
+              if st["ok"] >= extrap_patience:
+                st["done"] = True
+                logger.info(f"Series '{name}' converged after {len(data)} points (error={err:.2e})")
+            else:
+              st["ok"] = 0  # reset counter
+            
+            # Schedule next check
+            st["next_n"] = len(data) + extrap_check_every
+            
+          except Exception as e:
+            logger.warning(f"Extrapolation check failed for '{name}': {e}")
+            st["next_n"] = len(data) + extrap_check_every
+        
+        # If all series are done, we can stop the simulation early
+        if all([extrap[name]["done"] for name in series_to_check]):
+          logger.info(f"All series converged. Stopping simulation early at t={t:.3f} a.u.")
+          # Store final time in results for later extrapolation
+          # results.early_stop_time = t
+          break
 
       need_save_pulses = any(
         [
@@ -476,14 +578,6 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
         pulses_x = [ic.pulses[i].get_laserpulse(t) for i in range(len(ic.pulses)) if ic.pulses[i].axis == "x"]
         pulses_y = [ic.pulses[i].get_laserpulse(t) for i in range(len(ic.pulses)) if ic.pulses[i].axis == "y"]
         pulses_z = [ic.pulses[i].get_laserpulse(t) for i in range(len(ic.pulses)) if ic.pulses[i].axis == "z"]
-        
-        # pulse_history_x = globals.get_variable("pulse_history_x", create_if_missing=[])
-        # pulse_history_y = globals.get_variable("pulse_history_y", create_if_missing=[])
-        # pulse_history_z = globals.get_variable("pulse_history_z", create_if_missing=[])
-        
-        # pulse_history_x.append([t, pulses_x])
-        # pulse_history_y.append([t, pulses_y])
-        # pulse_history_z.append([t, pulses_z])
         
         results.data_handler.add_data_point(
           name="pulse_history_x",

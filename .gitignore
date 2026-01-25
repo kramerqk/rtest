@@ -18,6 +18,9 @@ cubefile_meta.json
 #ignore input.yaml
 input.yaml
 
+# ignore input[number].yaml
+input[0-9]*.yaml
+
 # ignore venv
 .venv/
 

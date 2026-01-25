@@ -24,6 +24,7 @@ def further_analysis(ic: InputConfig, sim_results: SimulationResults) -> Analysi
     nt = len(sim_results.data_handler.get_data("absorption_induced_dipole_x", type="List", error_if_missing=True))
     
     # List of values: [induced_dipole]
+    # TODO use extrapolated if available
     induced_dipole_x = [val[1] for val in sim_results.data_handler.get_data("absorption_induced_dipole_x", type="List", error_if_missing=True)]
     induced_dipole_y = [val[1] for val in sim_results.data_handler.get_data("absorption_induced_dipole_y", type="List", error_if_missing=True)]
     induced_dipole_z = [val[1] for val in sim_results.data_handler.get_data("absorption_induced_dipole_z", type="List", error_if_missing=True)]
