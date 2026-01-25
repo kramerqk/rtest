@@ -385,6 +385,11 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
     propagator.set_method(ic.propagation_method)
 
     # for t_idx, t in enumerate(time, description="[cyan]Propagating[/]")):  # TODO fix dt issue
+
+    # Initial density matrix is saved in AO for the calculation
+    # of density differences in the cubefile
+    dm0_ao = mo_to_ao_dm(mean_field, dm0)
+
     for t_idx, t in enumerate(time):
       
       # UPDATE PROGRESS BAR
@@ -405,6 +410,12 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
         t=t,
         DFT=DFT
       )
+
+      #### SAVE CUBEFILES ####
+      if ic.save and t_idx % ic.frames_interval == 0:
+        dm_ao = mo_to_ao_dm(mean_field, dm)
+        dm_diff = (dm_ao - dm0_ao) * 50
+        ic.cubefile_generator.write(mol, dm_diff)
       
       #### CALCULATION OF OBSERVABLES ####
       
@@ -433,8 +444,6 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
               point=[t, induced_dipole_along_axis_decayed],
             )
 
-      # ic.cubefile_generator.write_metadata()
-      
       if ic.calculate_absorption_spectrum:
         # calculate induced dipole along each axis
         for axis in ["x", "y", "z"]:
@@ -562,6 +571,10 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
   # ax.set_title("Induced Dipole vs Time")
   # ax.legend()
   # plt.show()
+
+  #### SAVE METADATA FOR CUBEFILES ####
+  if ic.save:
+    ic.cubefile_generator.write_metadata(ic.simulation_method,ic.propagation_method,ic.timeframe,ic.frames_interval)
   
   return results
   

@@ -5,13 +5,10 @@ from pyscf import __config__
 
 
 class CubefileGenerator:
-  def __init__(self, nx=80, ny=80, nz=80, outfile="cubefile", frames_interval=10, cutoff=0.01):
+  def __init__(self, nx=80, ny=80, nz=80, outfile="cubefile"):
     self.nx = nx
     self.ny = ny
     self.nz = nz
-
-    self.frames_interval = frames_interval
-    self.cutoff = cutoff
 
     self.outfile = outfile
 
@@ -25,14 +22,17 @@ class CubefileGenerator:
     cubegen.density(mol, outfile_name, dm)
     self.write_counter += 1
 
-  def write_metadata(self):
+  def write_metadata(self, simulation_method, propagation_method, timeframe, frames_interval):
     metadata = {
       "nx": self.nx,
       "ny": self.ny,
       "nz": self.nz,
       "timesteps": self.write_counter,
-      "frames_interval": self.frames_interval,
-      "filename": self.outfile
+      "frames_interval": frames_interval,
+      "filename": self.outfile,
+      "propagation_method": propagation_method,
+      "simulation_method": simulation_method,
+      "timeframe": timeframe
       }
     with open("output/cubefile_meta.json", "w") as f:
       f.write(json.dumps(metadata, indent=4))
