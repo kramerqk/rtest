@@ -26,6 +26,18 @@ async function readCubefile(filename) {
   }
 }
 
+export function idx_to_int(x, y, z, nx, ny, nz) {
+  return (z * nx * ny) + (y * nx) + x;
+}
+
+export function int_to_idx(i, nx, ny, nz) {
+  let z = i / (nx * ny);
+  i = i - (z * nx * ny);
+  let y = i / nx;
+  let x = i % nx;
+  return (x, y, z);
+}
+
 export async function readAllCubefiles(timesteps, nx, ny, nz, filename) {
   const dataArray = new Array(timesteps)
 
@@ -36,15 +48,13 @@ export async function readAllCubefiles(timesteps, nx, ny, nz, filename) {
 
     const numbers = await readCubefile("../output/" + filename + t + ".cube");
 
-    dataArray[t] = new Array(nx);
+    dataArray[t] = new Float32Array(nx * ny * nz);
     let index = 0;
 
     for (let i = 0; i < nx; i++) {
-      dataArray[t][i] = new Array(ny);
       for (let j = 0; j < ny; j++) {
-        dataArray[t][i][j] = new Array(nz);
         for (let k = 0; k < nz; k++) {
-          dataArray[t][i][j][k] = numbers[index++];
+          dataArray[t][idx_to_int(i, j, k, nx, ny, nz)] = numbers[index++];
         }
       }
     }

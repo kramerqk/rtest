@@ -26,6 +26,13 @@ class CubefileGenerator:
     self.write_counter += 1
 
   def write_metadata(self):
-    metadata = {"nx": self.nx, "ny": self.ny, "nz": self.nz, "timesteps": self.write_counter, "filename": self.outfile}
+    metadata = {
+      "nx": self.nx,
+      "ny": self.ny,
+      "nz": self.nz,
+      "timesteps": self.write_counter,
+      "frames_interval": self.frames_interval,
+      "filename": self.outfile
+      }
     with open("output/cubefile_meta.json", "w") as f:
       f.write(json.dumps(metadata, indent=4))
