@@ -12,6 +12,9 @@ package-lock.json
 *.cube
 cubefile_meta.json
 
+# molecules
+*.xyz
+
 #ignore input.yaml
 input.yaml
 

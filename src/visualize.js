@@ -208,7 +208,7 @@ controlElement.style.zIndex = "1000";
 controlElement.style.transform = "scale(1.3)";
 controlElement.style.transformOrigin = "top left";
 
-controlGui.add(params, "isoLevel", -0.05, 0.05, 0.0005)
+controlGui.add(params, "isoLevel", -0.05, 0.05, 0.000000000001)
   .name("Isovalue")
   .onChange(() => {
     if (state.dataArray) renderSingleTimestep(params.timestep);
@@ -218,24 +218,20 @@ controlGui.add(params, "isoLevel", -0.05, 0.05, 0.0005)
 async function addInfo() {
 
   const info = {
-    /*
+    "Filename": state.meta.filename,
     "Simulation method": state.meta.simulation_method,
     "Propagation method": state.meta.propagation_method,
     "Timeframe": state.meta.timeframe,
     "Timesteps": state.meta.timesteps,
-    */
-    "Frames interval": state.meta.frames_interval,
-    "Filename": state.meta.filename
+    "Frames interval": state.meta.frames_interval
   }
-
-  /*
+  controlGui.add(info, "Filename").disable();
   controlGui.add(info, "Simulation method").disable();
   controlGui.add(info, "Propagation method").disable();
   controlGui.add(info, "Timeframe").disable();
   controlGui.add(info, "Timesteps").disable();
-  */
   controlGui.add(info, "Frames interval").disable();
-  controlGui.add(info, "Filename").disable();
+
 }
 
 // GUI for time controls
@@ -331,7 +327,14 @@ function drawTimestep(data, nx, ny, nz, iso) {
         // Retrieve density value
         for (let i = 0; i < 8; i++) {
           const v = cubeVerts[i];
-          cubeVals[i] = data[idx_to_int(v.x, v.y, v.z, nx, ny, nz)];
+          const density = data[idx_to_int(v.x, v.y, v.z, nx, ny, nz)];
+          if (!Number.isFinite(density)) {
+            // For some edge cases the density is NaN
+            // Probably because of a faulty reading of the cubefile
+            cubeVals[i] = 0;
+          } else {
+            cubeVals[i] = density;
+          }
         }
 
         // Generate 8-bit index for each voxel
@@ -546,7 +549,7 @@ async function playAnimation() {
     timeCtrl.updateDisplay();
     renderFrame(t);
 
-    await new Promise(r => setTimeout(r, 500));
+    await new Promise(r => setTimeout(r, 50));
   }
 
   state.isPlaying = false;
