@@ -1,16 +1,52 @@
+// Helper function to find the latest run directory
+async function findLatestRun() {
+  let maxRun = 1;
+  let consecutiveFails = 0;
+  const maxConsecutiveFails = 3; // Stop after 3 consecutive missing runs
+  
+  // Check sequentially and stop after consecutive failures
+  for (let i = 1; i <= 1000; i++) {
+    try {
+      const response = await fetch(`../output/run${i}/cubefile_meta.json`, { method: 'HEAD' });
+      if (response.ok) {
+        maxRun = i;
+        consecutiveFails = 0; // Reset counter on success
+      } else {
+        consecutiveFails++;
+        if (consecutiveFails >= maxConsecutiveFails) break;
+      }
+    } catch (error) {
+      consecutiveFails++;
+      if (consecutiveFails >= maxConsecutiveFails) break;
+    }
+  }
+  
+  return maxRun;
+}
+
 // This function reads the 'cubefile_metadata.json' file
-export async function readMetadata() {
+export async function readMetadata(runNumber = null) {
   try {
-    const response = await fetch("../output/cubefile_meta.json");
+    let metadataPath;
+    if (runNumber !== null) {
+      metadataPath = `../output/run${runNumber}/cubefile_meta.json`;
+    } else {
+      // Find the latest run directory
+      runNumber = await findLatestRun();
+      metadataPath = `../output/run${runNumber}/cubefile_meta.json`;
+    }
+    
+    const response = await fetch(metadataPath);
     if (!response.ok) throw new Error("Failed to load JSON file with cubefile metadata.");
     const data = await response.json();
+    data.runNumber = runNumber; // Add run number to metadata
     return data;
   } catch (error) {
     console.error(error);
   }
 }
 
-// This function reads a single cubefile baed on the filename
+// This function reads a single cubefile based on the filename
 // and returns the density data without the header in Number format
 async function readCubefile(filename) {
   try {
@@ -31,22 +67,26 @@ export function idx_to_int(x, y, z, nx, ny, nz) {
 }
 
 export function int_to_idx(i, nx, ny, nz) {
-  let z = i / (nx * ny);
+  let z = Math.floor(i / (nx * ny));
   i = i - (z * nx * ny);
-  let y = i / nx;
+  let y = Math.floor(i / nx);
   let x = i % nx;
-  return (x, y, z);
+  return [x, y, z];
 }
 
-export async function readAllCubefiles(timesteps, nx, ny, nz, filename) {
+export async function readAllCubefiles(timesteps, nx, ny, nz, filename, runNumber = null) {
+  if (runNumber === null) {
+    runNumber = await findLatestRun();
+  }
+  
   const dataArray = new Array(timesteps)
 
   // The 'dataArray' has following structure:
   // dataArray[timestep][xCoord][yCoord][zCoord]
   // Extraction logic based on the cubefile format
   for (let t = 0; t < timesteps; t++) {
-
-    const numbers = await readCubefile("../output/" + filename + t + ".cube");
+    const cubefilePath = `../output/run${runNumber}/${filename}${t}.cube`;
+    const numbers = await readCubefile(cubefilePath);
 
     dataArray[t] = new Float32Array(nx * ny * nz);
     let index = 0;

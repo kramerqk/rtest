@@ -28,5 +28,5 @@ if __name__ == "__main__":
       raise ValueError(f"Unknown simulation method: {ic.simulation_method}. Expected 'hf', 'dft', or 'dft_not_von_neumann'.")
     
   analysis_results = further_analysis(ic, results)
-  plot_simulation_results(analysis_results, ic)
   save_results(analysis_results, results, ic)
+  plot_simulation_results(analysis_results, ic)

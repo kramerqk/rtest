@@ -326,35 +326,8 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
       t_end=fmt_compact2(t_end),
       t_fs=fmt_compact2(t_start * globals.AU_TO_FS),
       t_end_fs=fmt_compact2(t_end_fs),
+      cubes="",  # Initialize cubes field
     )
-  # dm0_ao = mean_field.mo_coeff @ dm0 @ mean_field.mo_coeff.T.conj()
-
-  # # TIME LOOP
-  # for t_idx, t in enumerate(track(time, description="[cyan]Propagating[/]")):  # TODO fix dt issue
-  #   # PROPAGATE DM
-  #   dm = propagators.runge_kutta_4(
-  #     t=t,
-  #     y=dm,
-  #     dt=ic.dt,
-  #     func=dm_differential_eq_from_EOM,
-  #     kwargs={
-  #       "hcore": hcore,
-  #       "eri_mo": eri_mo,
-  #       "mean_field": mean_field,
-  #       "DFT": DFT,
-  #       "dipole_operator": dipole_operator,
-  #       "laser_pulses": ic.pulses,
-  #     },
-  #   )
-  #   fock = update_fock(
-  #     hcore=hcore,
-  #     eri_mo=eri_mo,
-  #     dm=dm,
-  #     dipole_operator=dipole_operator,
-  #     laser_pulses=ic.pulses,
-  #     t=t,
-  #     mean_field=mean_field,
-  #     DFT=DFT
 
     update_every = max(1, len(time) // 200)  # update ~200 times max
 
@@ -394,7 +367,11 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
       
       # UPDATE PROGRESS BAR
       if t_idx % update_every == 0:
-        progress.update(task, t_fs=fmt_compact2(t * globals.AU_TO_FS, strip_trailing=False))
+        cube_status = ""
+        if ic.save:
+          status = ic.cubefile_generator.get_status()
+          cube_status = f" .cube-written={status['written']}/{status['total']}"
+        progress.update(task, t_fs=fmt_compact2(t * globals.AU_TO_FS, strip_trailing=False), cubes=cube_status)
       progress.advance(task)
       
       # PROPAGATE DM
@@ -583,6 +560,7 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
   if ic.save:
     ic.cubefile_generator.write_metadata(ic.simulation_method,ic.propagation_method,ic.timeframe,ic.frames_interval)
   
+  ic.cubefile_generator.close()
   return results
   
 

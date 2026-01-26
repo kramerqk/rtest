@@ -23,3 +23,6 @@ input.yaml
 
 # ignore Code explanation
 code_explanation.md
+
+# ignore /out files
+out/*
