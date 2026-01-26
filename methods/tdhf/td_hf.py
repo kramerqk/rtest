@@ -12,7 +12,9 @@ from scipy.fft import fft, fftfreq
 from methods.shared.data import DataHandler
 from methods.shared.progress import generate_progress_bar_object, fmt_compact2
 from methods.shared.results import SimulationResults
+from modules.propagators import *
 from output.cubefile_generator import CubefileGenerator
+from output.molecule_writer import *
 from rich.progress import (
     Progress,
     SpinnerColumn,
@@ -225,6 +227,8 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
   mol.basis = ic.basis  # basis set
   mol.build()  # build molecular orbital basis
 
+  write_molecule(mol)
+
   # CALCULATE DM0 USING RHF
 
   mean_field = scf.RHF(mol)
@@ -354,7 +358,38 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
 
     update_every = max(1, len(time) // 200)  # update ~200 times max
 
+    # Initialize propagator
+    func_kwargs={
+      "hcore": hcore,
+      "eri_mo": eri_mo,
+      "mean_field": mean_field,
+      "dipole_operator": dipoles_operator,
+      "laser_pulses": ic.pulses,
+      "DFT": DFT,
+      }
+    match ic.propagation_type:
+      case "rk":
+        propagator = RungeKutta(dm_differential_eq_from_EOM, ic.dt, func_kwargs=func_kwargs)
+      case "adaptive_rk":
+        """
+        propagator = AdaptiveTimestepRungeKutta(dm_differential_eq_from_EOM, \
+          ic.dt, ic.propagation_safety_factor, ic.min_dt, ic.max_dt, \
+          ic.propagation_tolerance, ic.propagation_accept, \
+          ic.propagation_exponent)
+        """
+        pass
+      case "magnus":
+        pass
+
+    propagator.set_initial_condition(dm0, 0)
+    propagator.set_method(ic.propagation_method)
+
     # for t_idx, t in enumerate(time, description="[cyan]Propagating[/]")):  # TODO fix dt issue
+
+    # Initial density matrix is saved in AO for the calculation
+    # of density differences in the cubefile
+    dm0_ao = mo_to_ao_dm(mean_field, dm0)
+
     for t_idx, t in enumerate(time):
       
       # UPDATE PROGRESS BAR
@@ -363,20 +398,8 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
       progress.advance(task)
       
       # PROPAGATE DM
-      dm = propagators.runge_kutta_4(
-        t=t,
-        y=dm,
-        dt=ic.dt,
-        func=dm_differential_eq_from_EOM,
-        kwargs={
-          "hcore": hcore,
-          "eri_mo": eri_mo,
-          "mean_field": mean_field,
-          "dipole_operator": dipoles_operator,
-          "laser_pulses": ic.pulses,
-          "DFT": DFT,
-        },
-      )
+      dm, t, finished = propagator.solve(ic.timeframe+ic.dt)
+
       fock = update_fock(
         hcore=hcore,
         eri_mo=eri_mo,
@@ -387,6 +410,12 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
         t=t,
         DFT=DFT
       )
+
+      #### SAVE CUBEFILES ####
+      if ic.save and t_idx % ic.frames_interval == 0:
+        dm_ao = mo_to_ao_dm(mean_field, dm)
+        dm_diff = (dm_ao - dm0_ao) * 50
+        ic.cubefile_generator.write(mol, dm_diff)
       
       #### CALCULATION OF OBSERVABLES ####
       
@@ -549,6 +578,10 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
   # ax.set_title("Induced Dipole vs Time")
   # ax.legend()
   # plt.show()
+
+  #### SAVE METADATA FOR CUBEFILES ####
+  if ic.save:
+    ic.cubefile_generator.write_metadata(ic.simulation_method,ic.propagation_method,ic.timeframe,ic.frames_interval)
   
   return results
   
@@ -572,7 +605,7 @@ def tdhf(ic: InputConfig) -> List[SimulationResults]:
       if len(ic_copy.pulses) == 0:
         # TODO
         logger.warning(f"[TODO] No pulses along axis {a} for absorption spectrum calculation, skipping simulation run for this axis.")
-      ic_copy.calculables = []
+      ic_copy.calculables = [c for c in ic.calculables if c.name.endswith(a)]
       print(f"Calculating absorption spectrum along axis {a} with {len(ic_copy.pulses)} pulses")
       # TODO only store absorption_induced_dipole_{a} in results so that plotter doesn't have to make the explicit choice
       sim_results.append(td_hf_simulation(ic_copy, absorption_dipole_store_axes=[a]))

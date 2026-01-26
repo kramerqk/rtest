@@ -203,10 +203,23 @@ class ObservableConfig(BaseModel):
             self.calculation_mode = "defined_times"
         return self
 
+class ExtrapolateInducedDipoleConfig(BaseModel):
+    steps_beyond_timeframe: int
+    enabled: bool
+
+    @field_validator("steps_beyond_timeframe")
+    @classmethod
+    def check_steps_positive(cls, v: int) -> int:
+        if v <= 0:
+            raise ValueError("extrapolate_induced_dipole.steps_beyond_timeframe must be > 0")
+        return v
+
+
 class AnalysisConfig(BaseModel):
     approximate_absorption_spectrum: Optional[bool] = None
     calculate_absorption_spectrum: Optional[bool] = None
     observables: Dict[str, ObservableConfig] = Field(default_factory=dict)
+    extrapolate_induced_dipole: Optional[ExtrapolateInducedDipoleConfig] = None
 
     @field_validator("observables", mode="before")
     @classmethod
@@ -240,11 +253,13 @@ class PropagationConfig(BaseModel):
     @classmethod
     def check_method(cls, v: str) -> str:
         allowed_fixed = {
+            "forward_euler",
+            "explicit_midpoint",
+            "heun",
             "rk4",
+            "euler_heun",
+            "fehlberg",
             "magnus_carlsen",
-            # "heun",
-            # "explicit_midpoint",
-            # "forward_euler",
         }
         if v in allowed_fixed:
             return v

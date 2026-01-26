@@ -1,6 +1,7 @@
 **/__pycache__
 **/venv
 **/build
+**/node_modules
 *.egg-info
 package.json
 package-lock.json
@@ -10,6 +11,9 @@ package-lock.json
 # cubefiles
 *.cube
 cubefile_meta.json
+
+# molecules
+*.xyz
 
 #ignore input.yaml
 input.yaml

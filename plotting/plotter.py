@@ -191,12 +191,6 @@ def prepare_plot_data(results: AnalysisResults, ic: InputConfig) -> List[PlotDat
           case _:
             continue  # invalid axis, skip
         
-        if pulse_history is None:
-          # give out a warning and skip
-          logger.warning(f"1 Pulse with user_name={pulse.user_name} has axis '{axis}' "
-                        f"but no pulse history data seems to have been recorded for this "
-                        "axis during simulation. Unclear if pulse was present. Pulse will not be plotted.")
-          
         # extract data for this pulse
         pulse_data_points = []
         for point in pulse_history:
@@ -223,6 +217,17 @@ def prepare_plot_data(results: AnalysisResults, ic: InputConfig) -> List[PlotDat
           axes_units=["a.u.", "a.u."],
           data=pulse_data,
         ))
+
+      #check if user decided to extrapolate any data for plotting
+      if ic.extrapolate_induced_dipole is not None and ic.extrapolate_induced_dipole["enabled"]:
+        #extrapolate induced dipole data if present
+        for calculable in ic.calculables:
+          match calculable.name:
+            # case type starts with induced_dipole
+            case "induced_dipole_x" | "induced_dipole_y" | "induced_dipole_z":
+              induced_dipole_extrapolated = results.data_handler.get_data(f"{calculable.name}_extrapolated", type="Data", error_if_missing=True) 
+              plot_data_list.append(PlotData(axes_names=["time", "induced_dipole_extrapolated"], axes_units=["a.u.", "a.u."], data=induced_dipole_extrapolated))
+    
     
   return plot_data_list
 
@@ -343,6 +348,12 @@ def plot_results(
     )
   ]
 
+  # Extrapolated dipoles (for third column)
+  extrapolated_dipole_pds: List[PlotData] = [
+    pd for pd in plot_data_list
+    if "induced_dipole_extrapolated" in pd.axes_names
+  ]
+
   field_spec_names = (
     "laser_field_x_spectrum",
     "laser_field_y_spectrum",
@@ -371,22 +382,30 @@ def plot_results(
   # IMPORTANT: absorption now takes TWO rows (eV + wavelength)
   left_rows = (2 if absorption_pd is not None else 0) + len(dipole_pds_sorted)
   right_rows = pulse_rows + len(field_spec_pds_sorted)
+  extrapolated_rows = len(extrapolated_dipole_pds)
 
-  if left_rows == 0 and right_rows == 0:
+  if left_rows == 0 and right_rows == 0 and extrapolated_rows == 0:
     print("Nothing to plot.")
     return
 
-  ncols = 2 if right_rows > 0 else 1
+  ncols = 3 if extrapolated_rows > 0 else (2 if right_rows > 0 else 1)
 
   # Figure sizing: base height on the *max* stack, but keep columns independent via subgridspec.
   if figsize is None:
-    width = fig_width * (1.75 if ncols == 2 else 1.0)
-    height = row_height * max(left_rows, right_rows, 1)
+    width = fig_width * (2.5 if ncols == 3 else (1.75 if ncols == 2 else 1.0))
+    height = row_height * max(left_rows, right_rows, extrapolated_rows, 1)
     figsize = (width, height)
 
   fig = plt.figure(figsize=figsize, dpi=dpi, constrained_layout=True)
 
-  if ncols == 2:
+  if ncols == 3:
+    outer = fig.add_gridspec(
+      nrows=1,
+      ncols=3,
+      width_ratios=(1.0, 1.0, 1.0),
+      wspace=0.25,   # space between columns
+    )
+  elif ncols == 2:
     outer = fig.add_gridspec(
       nrows=1,
       ncols=2,
@@ -399,10 +418,12 @@ def plot_results(
   # Independent vertical stacks per column (this is the key change).
   left_axes: List[plt.Axes] = []
   right_axes: List[plt.Axes] = []
+  extrapolated_axes: List[plt.Axes] = []
 
   if left_rows > 0:
-    # If left is shorter than right, add a spacer row so left plots don't stretch.
-    left_extra = max(right_rows - left_rows, 0) if ncols == 2 else 0
+    # If left is shorter than other columns, add a spacer row so left plots don't stretch.
+    max_other_rows = max(right_rows, extrapolated_rows) if ncols >= 2 else 0
+    left_extra = max(max_other_rows - left_rows, 0) if ncols >= 2 else 0
     if left_extra > 0:
       gs_left = outer[0, 0].subgridspec(
         nrows=left_rows + 1,
@@ -417,9 +438,10 @@ def plot_results(
       gs_left = outer[0, 0].subgridspec(nrows=left_rows, ncols=1, hspace=left_hspace)
       left_axes = [fig.add_subplot(gs_left[i, 0]) for i in range(left_rows)]
 
-  if ncols == 2 and right_rows > 0:
-    # If right is shorter than left, add a spacer row so right plots stack at the top.
-    right_extra = max(left_rows - right_rows, 0)
+  if ncols >= 2 and right_rows > 0:
+    # If right is shorter than other columns, add a spacer row so right plots stack at the top.
+    max_other_rows = max(left_rows, extrapolated_rows)
+    right_extra = max(max_other_rows - right_rows, 0)
     if right_extra > 0:
       gs_right = outer[0, 1].subgridspec(
         nrows=right_rows + 1,
@@ -433,6 +455,24 @@ def plot_results(
     else:
       gs_right = outer[0, 1].subgridspec(nrows=right_rows, ncols=1, hspace=right_hspace)
       right_axes = [fig.add_subplot(gs_right[i, 0]) for i in range(right_rows)]
+
+  if ncols == 3 and extrapolated_rows > 0:
+    # If extrapolated is shorter than other columns, add a spacer row.
+    max_other_rows = max(left_rows, right_rows)
+    extrap_extra = max(max_other_rows - extrapolated_rows, 0)
+    if extrap_extra > 0:
+      gs_extrap = outer[0, 2].subgridspec(
+        nrows=extrapolated_rows + 1,
+        ncols=1,
+        height_ratios=[1] * extrapolated_rows + [extrap_extra],
+        hspace=left_hspace,  # use same spacing as left column dipoles
+      )
+      extrapolated_axes = [fig.add_subplot(gs_extrap[i, 0]) for i in range(extrapolated_rows)]
+      ax_spacer = fig.add_subplot(gs_extrap[extrapolated_rows, 0])
+      ax_spacer.axis("off")
+    else:
+      gs_extrap = outer[0, 2].subgridspec(nrows=extrapolated_rows, ncols=1, hspace=left_hspace)
+      extrapolated_axes = [fig.add_subplot(gs_extrap[i, 0]) for i in range(extrapolated_rows)]
 
   # -------------------------
   # LEFT COLUMN
@@ -705,6 +745,51 @@ def plot_results(
       bottom_ax = spec_axes[-1]
       bottom_ax.set_xlabel("energy [eV]", labelpad=2)
       _add_energy_ha_secondary_xaxis_under_primary(bottom_ax, offset_points=40.0)
+
+  # -------------------------
+  # THIRD COLUMN: Extrapolated dipoles
+  # -------------------------
+  if extrapolated_axes and extrapolated_dipole_pds:
+    extrapolated_axes[0].set_title("Extrapolated induced dipoles")
+
+    for i, pd in enumerate(extrapolated_dipole_pds):
+      if i >= len(extrapolated_axes):
+        break
+      ax = extrapolated_axes[i]
+
+      x, y = _to_xy(pd.data)
+      
+      # Try to determine which component (x/y/z) from the original calculable name
+      comp_label = f"extrapolated ({i})"
+      if hasattr(pd.data, 'name') and pd.data.name:
+        if '_x_' in pd.data.name:
+          comp_label = "extrapolated (x)"
+        elif '_y_' in pd.data.name:
+          comp_label = "extrapolated (y)"
+        elif '_z_' in pd.data.name:
+          comp_label = "extrapolated (z)"
+
+      ax.plot(x, y, lw=1.2, label=comp_label)
+      ax.set_ylabel(f"ind. dip. [{pd.axes_units[1]}]")
+      ax.grid(True, alpha=0.25)
+      ax.legend(loc="best")
+
+    # Share x-axis among extrapolated dipole plots
+    if len(extrapolated_axes) >= 2:
+      base = extrapolated_axes[0]
+      for ax in extrapolated_axes[1:]:
+        ax.sharex(base)
+      for ax in extrapolated_axes[:-1]:
+        ax.tick_params(labelbottom=False)
+
+    # Add x-axis label and secondary fs axis to bottom extrapolated plot
+    if extrapolated_dipole_pds:
+      ref = extrapolated_dipole_pds[0]
+      extrapolated_axes[-1].set_xlabel(f"{ref.axes_names[0]} [{ref.axes_units[0]}]", labelpad=2)
+      _add_time_fs_secondary_xaxis_under_primary(extrapolated_axes[-1], offset_points=40.0)
+
+    # Align y-labels
+    fig.align_ylabels(extrapolated_axes)
 
   if show:
     plt.show()

@@ -5,6 +5,7 @@ from methods.shared.results import SimulationResults, AnalysisResults
 from scipy.fft import fft, fftfreq
 import methods.shared.globals as globals
 from methods.shared.data import Data, DataHandler
+from methods.shared.extrapolate import damped_cos_extrapolate
 
 
 def _calculate_absorption_spectrum(ic: InputConfig, sim_results: List[SimulationResults]) -> tuple[np.ndarray, np.ndarray]:
@@ -199,6 +200,42 @@ def further_analysis(ic: InputConfig, sim_results: list[SimulationResults]) -> A
           data=[[[w[i], w[i] * globals.HA_TO_EV], field_z_fft[i]] for i in range(len(w))],
         )
       )
-    
-   
+
+
+  # if ic.extrapolate_dipole_after_pulse:
+  print("ic.extrapolate_induced_dipole:", ic.extrapolate_induced_dipole)
+  print("ic.extrapolate_induced_dipole['enabled']:", ic.extrapolate_induced_dipole["enabled"])
+  if ic.extrapolate_induced_dipole is not None and ic.extrapolate_induced_dipole["enabled"]:
+    # DAMPED COSINE FIT AND EXTRAPOLATION OF DIPOLE SIGNAL AFTER PULSE TO REDUCE
+    print("Starting extrapolation of induced dipole signals...")
+    for sim_result in sim_results:
+      print(f"Processing sim result {sim_result}...")
+      print(f"Calculables: {sim_result.input_config.calculables}")
+      for calculable in sim_result.input_config.calculables:
+        print("Extrapolating induced dipole for", calculable.name)
+        match calculable.name:
+          # case type starts with induced_dipole
+          case "induced_dipole_x" | "induced_dipole_y" | "induced_dipole_z":
+            dipole_data = sim_result.data_handler.get_data(calculable.name, type="List", error_if_missing=True)
+            times = [val[0] for val in dipole_data]
+            dipole_values = [val[1] for val in dipole_data]
+
+            # perform extrapolation
+            ext_times, ext_dipole_values = damped_cos_extrapolate(
+              time=times,
+              value=dipole_values,
+              n_terms=1,
+              train_fraction=1,
+              n_steps=ic.extrapolate_induced_dipole["steps_beyond_timeframe"], #TODO meake a user variable in yaml
+            )
+            print("length of ext times:", len(ext_times))
+            
+            # store extrapolated data
+            analysis_results.data_handler.add_data(
+              data=Data(
+                name=f"{calculable.name}_extrapolated",
+                data=[[ext_times[i], ext_dipole_values[i]] for i in range(len(ext_times))],
+              )
+            )
+            print("Added extrapolated data for", calculable.name)
   return analysis_results

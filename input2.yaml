@@ -1,0 +1,262 @@
+  #############################################################################################
+ ##                                                                                           ##
+##  IF AN <input.yaml> FILE EXISTS, THAT FILE WILL TAKE PRECEDENCE OVER <input.template.yaml>  ##
+ ##                                                                                           ##
+  #############################################################################################
+
+
+# :DEV NOTE: 
+#   - Please do not change <input.template.yaml> directly when testing new features.
+#     Instead, create an <input.yaml> file and make changes there.
+#     Only change <input.template.yaml> when you want to update the default template to show
+#     how new features should be utilized.
+# 
+# :IMPORTANT DEV NOTE:
+#   - If you add a new input option, add it to <input.template.yaml> with explanations and EITHER:
+#       * add it to the config schema in methods/config/config_schema.py 
+#         as well as methods/config/input_config.InputConfig.load_from_pydantic_model
+#                                         OR
+#       * add it to methods/config/input_config.InputConfig.load_from_dict
+#         and leave a comment in the input.template.yaml: # TODO: ADD TO INPUT VALIDATION PIPELINE
+
+
+# ---- Demonstrative <input.yaml> template including explanations ----
+
+
+###################################
+# SIMULATION OPTIONS
+###################################
+simulation:
+  # Simulation method (required).
+  # Allowed values:
+  #   * "hf"  : Hartree–Fock
+  #   * "dft" : Density Functional Theory
+  method: "hf"
+
+  # Verbosity level (optional, default: 0).
+  # Allowed values:
+  #   * Integer in the range [0, 5].
+  verbosity: 2
+
+
+###################################
+# SYSTEM DEFINITION
+###################################
+system:
+  # Exactly one of the following (but not both) must be provided: reference_molecule or molecule.
+
+  # Reference molecule: A molecule-abbreviation with predefined coordinates in
+  #       definitions/reference_molecules.yaml
+  # Examples: "H2", "H2O", "CO2"
+  reference_molecule: "CO2"
+  # reference_molecule: "H2O"
+
+  # molecule: A PySCF-format coordinate string (multiline or inline)
+  # giving the starting coordinates of all the atoms.
+  # molecule: |-
+  #   O  0.0  0.0  0.0
+  #   H  0.0  0.757  0.587
+  #   H  0.0  -0.757  0.587
+
+  # Basis set for the SCF calculation.
+  # Uses standard PySCF basis names. Default: "sto-3g"
+  # Examples: "sto-3g", "6-31g", "cc-pvdz"
+  basis: "3-21g*"
+  # basis: "sto-3g"
+
+
+###################################
+# TIME OPTIONS
+###################################
+time:
+  # Simulation time step (required, > 0)
+  dt: 0.01
+
+  # Total simulation time (required, > 0)
+  timeframe: 160
+
+
+###################################
+# LASER OPTIONS  (optional)
+###################################
+# If no pulses are provided at all, the simulation runs without an external field.
+laser:
+  pulses:
+    # Supported pulse types:
+    #   - gaussian_pulses
+    # Each pulse type (f.e., gaussian_pulses) may contain zero or more pulses.
+
+    gaussian_pulses:
+      # A Gaussian pulse definition consists of the following parameters:
+      #
+      # Required:
+      #   - timing : float, any       (temporal timing of pulse center within simulation timeframe)
+      #   - axis   : string, x/y/z    (polarization axis)
+      #     allowed values:
+      #         * x
+      #         * y
+      #         * z
+      # Optional:
+      #   - intensity          : float, any, default = 2e-5  (peak intensity of the pulse)
+      #   - center             : float, any, default = 0.0   (center of the pulse within it's own function-definition)
+      #   - standard_deviation : float, any, default = 0.2   (standard deviation of the pulse)
+
+      # Example pulse (names are arbitrary)
+      px1:
+        timing: 0.0
+        axis: "x"
+        intensity: 2e-5
+        center: 0.0
+        standard_deviation: 20
+      px2:
+        timing: 0.3
+        axis: "x"
+        intensity: 2e-5
+        center: 0.0
+        standard_deviation: 2
+      px3:
+        timing: 0.0
+        axis: "x"
+        intensity: 2e-5
+        center: 1.0
+        standard_deviation: 0.2
+      py1:
+        timing: 0.0
+        axis: "y"
+        intensity: 2e-5
+        center: 0.0
+        standard_deviation: 20
+      pz1:
+        timing: 0.0
+        axis: "z"
+        intensity: 2e-5
+        center: 0.0
+        standard_deviation: 20
+      # pz2:
+      #   timing: 0.05
+      #   axis: "z"
+      #   intensity: 2e-5
+      #   center: 0.05
+      #   standard_deviation: 0.03
+      # pulse_2: # TODO idea: probe pulse pulse_1 and calculate absorption spectrum of pulse_2
+      # using calculate_abosrption_spectrum: ["pulse_2"] with 3 simulations running with pulse_2
+      # in x, y and z direction separately and pulse_1 staying the same to get the complex polatizability tensor 
+      #   timing: 100.0
+      #   axis: Null
+      #   intensity: 1e-5
+      #   center: 0.0
+      #   standard_deviation: 0.5
+      # pulse_2:
+      #   timing: 0.0
+      #   axis: "x"
+      #   intensity: 2e-5
+      #   center: 0.0
+      #   standard_deviation: 0.2
+
+      # pulse_3:
+      #   timing: 0.0
+      #   axis: "y"
+      #   intensity: 2e-5
+      #   center: 0.0
+      #   standard_deviation: 0.4
+
+
+analysis:
+
+  # calculate_abosrption_spectrum (optional, default: True if any pulse is defined, else False):
+  # Whether to calculate the absorption spectrum after the simulation. 
+  # 
+  # Calculation is based on the internally calculated induced dipole moment.
+  # No induced dipole observable analysis is required to be defined for this to work.
+  # 
+  # Allowed values:
+  #   * 1 or True
+  #   * 0 or False
+  #
+  # For now, all pulses will be done once each in x, y and z direction 
+  # in separate simulations to get the full polarizability tensor.
+  # TODO plans for pump-probing
+  calculate_abosrption_spectrum: True # TODO make this a calculable, similar to observables with delays etc.
+  # Then we do tdhf(input_config) which calls "tdhf_simulation(ic, output_config) -> output_config" 3 times and then returns
+  # an overall output_config with the actualy full results and this can be given to plotter and results_saver etc.
+  
+  ###################################
+  # OBSERVABLES (optional)
+  ###################################
+  # Each observable must choose a unique type. Duplicate types are not allowed.
+  observables: # TODO call these calculables? merge with analysis.calculate_abosrption_spectrum
+    # An observable definition consists of the following parameters:
+    # 
+    # Required:
+    #   - type : string
+    #     allowed values:
+    #         * induced_dipole
+    #         * magnetic_moment
+    # Optional:
+    #   - calculation_intervals : list or list of lists [start_time, end_time] (default = entire timeframe)
+    #   - calculation_delays    : float or list of floats (default = 0.0, calculate at every simulated time)
+    #   - calculation_times     : list of floats, specific times to calculate (default = None)
+
+
+    # Example observable (names are arbitrary)
+    # observable_1:
+    #   type: "induced_dipole_z"
+    #   # Optional: specific calculation intervals. tuple or list of tuples (start_time, end_time)
+    #   calculation_intervals: Null
+    #   # Optional: specific calculation delays. float or list of floats
+    #   calculation_delays: Null
+    #   # Optional: specific calculation times
+    #   calculation_times: Null
+    
+    # observable_2:
+    #   type: "induced_dipole_x"
+    #   # Optional: specific calculation intervals. tuple or list of tuples (start_time, end_time)
+    #   calculation_intervals: Null
+    #   # Optional: specific calculation delays. float or list of floats
+    #   calculation_delays: Null
+    #   # Optional: specific calculation times
+    #   calculation_times: Null
+    
+    # observable_3:
+    #   type: "induced_dipole_y"
+    #   # Optional: specific calculation intervals. tuple or list of tuples (start_time, end_time)
+    #   calculation_intervals: Null
+    #   # Optional: specific calculation delays. float or list of floats
+    #   calculation_delays: Null
+    #   # Optional: specific calculation times
+    #   calculation_times: Null
+    
+
+
+###################################
+# PROPAGATION OPTIONS
+###################################
+propagation:
+  # Time-propagation method used on the density matrix (optional, default: "rk4")
+  # Allowed values:
+  #   * "rk4"
+  #   * "magnus_carlsen"
+  # Additional custom integrators may be specified as:
+  #   * "custom_<name>"
+  method: "rk4"
+
+
+###################################
+# CUBEFILE OUTPUT OPTIONS
+###################################
+cubefile:
+  # save: Whether to save cubefiles (required, boolean).
+  # Allowed values:
+  #   * 1 or True
+  #   * 0 or False
+  save: 1
+
+  # frames_interval (required if save = 1/True)
+  # Save a cubefile every <frames_interval> simulation steps.
+  frames_interval: 50
+
+  # Density difference cutoff (optional, default: 0.001)
+  cutoff: 0.001
+
+  # Base filename for cubefile outputs (optional, default: "density_diff")
+  filename: "density_diff"

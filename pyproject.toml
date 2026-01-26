@@ -7,7 +7,7 @@ dependencies = [
   "matplotlib==3.10.7",
   "pyyaml",
   "rich",
-  
+  "scipy"
 ]
 readme = "README.md"
 # TODO: add licence

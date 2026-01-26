@@ -138,6 +138,14 @@ analysis:
   # Then we do tdhf(input_config) which calls "tdhf_simulation(ic, output_config) -> output_config" 3 times and then returns
   # an overall output_config with the actualy full results and this can be given to plotter and results_saver etc.
   calculate_absorption_spectrum: True
+  
+
+
+  #option to extrapolate induced dipole after simulation with how much time beyond the simulation timeframe
+  extrapolate_induced_dipole:
+    steps_beyond_timeframe: 10000
+    enabled: True
+    
   ###################################
   # OBSERVABLES (optional)
   ###################################
