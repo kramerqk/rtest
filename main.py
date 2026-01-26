@@ -5,6 +5,7 @@ from config.input_config import InputConfig
 from methods.tdhf.td_hf import tdhf
 from methods.tddft.td_dft import td_dft_simulation
 from plotting.plotter import plot_simulation_results
+from results.results import save_results
 import utils.custom_logging as c_logger
 import logging
 
@@ -28,5 +29,4 @@ if __name__ == "__main__":
     
   analysis_results = further_analysis(ic, results)
   plot_simulation_results(analysis_results, ic)
-
-
+  save_results(analysis_results, results, ic)

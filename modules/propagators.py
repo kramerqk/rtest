@@ -19,6 +19,9 @@ class Propagator:
     assert hasattr(self, "u"), "No intial condition set"
 
     N = int((T - self.t) / self.dt)
+    if N < 1:
+      return self.advance() + (False,)
+    assert(self.advance() is not None)
     for n in range(N):
       if n < N - 1:
         return self.advance() + (False,)
@@ -45,6 +48,7 @@ class RungeKutta(Propagator):
 
     self.u =  u + self.dt * sum([bt.b[i]*k[i] for i in range(bt.stage)])
     self.t = self.t + self.dt
+    assert((self.u is not None) and (self.t is not None))
     return self.u, self.t
 
 class AdaptiveTimestepPropagator(Propagator):

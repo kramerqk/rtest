@@ -203,16 +203,10 @@ def further_analysis(ic: InputConfig, sim_results: list[SimulationResults]) -> A
 
 
   # if ic.extrapolate_dipole_after_pulse:
-  print("ic.extrapolate_induced_dipole:", ic.extrapolate_induced_dipole)
-  print("ic.extrapolate_induced_dipole['enabled']:", ic.extrapolate_induced_dipole["enabled"])
   if ic.extrapolate_induced_dipole is not None and ic.extrapolate_induced_dipole["enabled"]:
     # DAMPED COSINE FIT AND EXTRAPOLATION OF DIPOLE SIGNAL AFTER PULSE TO REDUCE
-    print("Starting extrapolation of induced dipole signals...")
     for sim_result in sim_results:
-      print(f"Processing sim result {sim_result}...")
-      print(f"Calculables: {sim_result.input_config.calculables}")
       for calculable in sim_result.input_config.calculables:
-        print("Extrapolating induced dipole for", calculable.name)
         match calculable.name:
           # case type starts with induced_dipole
           case "induced_dipole_x" | "induced_dipole_y" | "induced_dipole_z":
