@@ -234,7 +234,7 @@ if __name__ == "__main__":
   # Density matrix evolution using Runge-Kutta 4th order method
   def step(func, t, y, dt):
     k1 = func(t, y)
-    k2 = func(t + 0.5 * dt, y + 0.5 * dt * k1)  # TODO?
+    k2 = func(t + 0.5 * dt, y + 0.5 * dt * k1)
     k3 = func(t + 0.5 * dt, y + 0.5 * dt * k2)
     k4 = func(t + dt, y + dt * k3)
     dm_new = y + dt * (k1 + 2 * k2 + 2 * k3 + k4) / 6.0  # Calculating weighted average
