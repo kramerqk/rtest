@@ -162,18 +162,26 @@ class Molecule {
 }
 
 // Read molecule and add it to the scene
-Molecule.fromXYZ("./output/mol.xyz").then(mol => {
-  const center = mol.getCenter();
-  controls.target.set(center.x, center.y, center.z);
-  mol.atoms.forEach((atom, i) => {
-    const material = new THREE.MeshBasicMaterial({
-      color: colors[atom.type]
+// This will use the run folder determined by readMetadata
+async function loadAndDisplayMolecule() {
+  const meta = await readMetadata();
+  const molPath = `../output/run${meta.runNumber}/mol.xyz`;
+  
+  Molecule.fromXYZ(molPath).then(mol => {
+    const center = mol.getCenter();
+    controls.target.set(center.x, center.y, center.z);
+    mol.atoms.forEach((atom, i) => {
+      const material = new THREE.MeshBasicMaterial({
+        color: colors[atom.type]
+      });
+      const atomCircle = new THREE.Mesh(new THREE.SphereGeometry(radius[atom.type]), material);
+      atomCircle.position.set(atom.x, atom.y, atom.z);
+      scene.add(atomCircle);
     });
-    const atomCircle = new THREE.Mesh(new THREE.SphereGeometry(radius[atom.type]), material);
-    atomCircle.position.set(atom.x, atom.y, atom.z);
-    scene.add(atomCircle);
   });
-});
+}
+
+loadAndDisplayMolecule();
 
 /* ======================================================
    USER INTERFACE WITH CONTROLS AND INFO

@@ -101,6 +101,11 @@ class CubefileGenerator:
       self._queue_size += 1
     self.write_counter += 1
 
+  def write_molecule(self, mol):
+    """Write molecule file to the run directory"""
+    mol_path = os.path.join(self.output_dir, "mol.xyz")
+    mol.tofile(mol_path, "xyz")
+
   def write_metadata(self, simulation_method, propagation_method, timeframe, frames_interval):
     metadata = {
       "nx": self.nx,

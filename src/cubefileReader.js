@@ -1,8 +1,8 @@
 // Helper function to find the latest run directory
 async function findLatestRun() {
-  let maxRun = 1;
+  let maxRun = null;
   let consecutiveFails = 0;
-  const maxConsecutiveFails = 3; // Stop after 3 consecutive missing runs
+  const maxConsecutiveFails = 10; // Stop after n consecutive missing runs
   
   // Check sequentially and stop after consecutive failures
   for (let i = 1; i <= 1000; i++) {
@@ -19,6 +19,10 @@ async function findLatestRun() {
       consecutiveFails++;
       if (consecutiveFails >= maxConsecutiveFails) break;
     }
+  }
+  
+  if (maxRun === null) {
+    throw new Error("No run directories with run-number <=10 found in output folder. Please run a simulation first.");
   }
   
   return maxRun;
