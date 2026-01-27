@@ -229,7 +229,7 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
   mol.basis = ic.basis  # basis set
   mol.build()  # build molecular orbital basis
 
-  if ic.cubefile_generator is not None and ic.save:
+  if ic.save:
     ic.cubefile_generator.write_molecule(mol)
 
   # CALCULATE DM0 USING RHF
@@ -390,7 +390,6 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
           cube_status = f" .cube-written={status['written']}/{status['total']}"
         progress.update(task, t_fs=fmt_compact2(t * globals.AU_TO_FS, strip_trailing=False), cubes=cube_status)
       progress.advance(task)
-
       # PROPAGATE DM
       if ic.propagation_type == "magnus":
         dm, t, fock = propagator.advance()
@@ -581,6 +580,7 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
   if ic.save:
     ic.cubefile_generator.write_metadata(ic.simulation_method,ic.propagation_method,ic.timeframe,ic.frames_interval)
     ic.cubefile_generator.close()
+  
   return results
   
 
