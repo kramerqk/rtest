@@ -73,6 +73,8 @@ def generate_progress_bar_object(time_units: str = "fs", bar_width: int = 30) ->
                    style="dark_green"),
         TextColumn(f"time={{task.fields[t_{time_units}]}}/{{task.fields[t_end_{time_units}]}} {time_units}",
                    style="orange1"),
+        TextColumn("[dim]{task.fields[cubes]}[/]"),
+        refresh_per_second=10,
         # TextColumn("  Time: t={task.fields[t]:.2f}/{task.fields[t_end]:.2f} a.u.",
                   #  style="orange1"),
         # current/max time in seconds/fs/... depending on scale

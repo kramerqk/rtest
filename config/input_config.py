@@ -1,7 +1,5 @@
 import yaml
 
-# TODO: define reference molecules table
-
 from config.config_schema import InputConfigModel
 from methods.shared.pulse import Pulse
 from methods.shared.calculable import Calculable
@@ -23,7 +21,9 @@ class InputConfig:
   # observable_cfgs: list[ObservableCfg] | None
   calculables: list[Calculable] | None
   # observables_data: list[ObservableData] | None
+  approximate_absorption_spectrum: bool | None
   calculate_absorption_spectrum: bool | None
+  extrapolate_induced_dipole: dict | None  # {"enabled": bool, "steps_beyond_timeframe": int}
   # eom: str
   propagation_method: str | None
   save: bool | None
@@ -49,7 +49,9 @@ class InputConfig:
     # self.observable_cfgs = []
     self.calculables = []
     # self.observables_data = []
+    self.approximate_absorption_spectrum = None
     self.calculate_absorption_spectrum = None
+    self.extrapolate_induced_dipole = None
     # self.eom = None
     self.propagation_method = None
     self.save = False
@@ -110,19 +112,32 @@ class InputConfig:
     # Laser options
     self.pulses = []
     for pulse_key, pulse in model.laser.pulses.gaussian_pulses.items():
-      pulse_i = Pulse(
-        user_name=pulse_key,
-        intensity=pulse.intensity,
-        standard_dev=pulse.standard_deviation,
-        center=pulse.center,
-        timing=pulse.timing,
-        axis=pulse.axis,
-      )
-      self.pulses.append(pulse_i)
+      axes = ["x", "y", "z"]
+      for i, axis_v in enumerate(pulse.axis):
+        if axis_v != 0:
+          a = axes[i]
+          pulse_i = Pulse(
+            user_name=pulse_key,
+            intensity=pulse.intensity * axis_v,
+            standard_dev=pulse.standard_deviation,
+            center=pulse.center,
+            timing=pulse.timing,
+            axis=a,
+          )
+          self.pulses.append(pulse_i)
       
     # Analysis
 
+    self.approximate_absorption_spectrum = model.analysis.approximate_absorption_spectrum # TODO make this a calculable
     self.calculate_absorption_spectrum = model.analysis.calculate_absorption_spectrum # TODO make this a calculable
+    
+    if model.analysis.extrapolate_induced_dipole is not None:
+      self.extrapolate_induced_dipole = {
+        "enabled": model.analysis.extrapolate_induced_dipole.enabled,
+        "steps_beyond_timeframe": model.analysis.extrapolate_induced_dipole.steps_beyond_timeframe
+      }
+    else:
+      self.extrapolate_induced_dipole = None
 
     # Observables
     # self.observables_data = []
@@ -155,6 +170,16 @@ class InputConfig:
 
     # Propagation options
     self.propagation_method = model.propagation.method
+    propagation_types = {
+      "forward_euler": "rk",
+      "explicit_midpoint": "rK",
+      "heun": "rk",
+      "rk4": "rk",
+      "euler_heun": "adaptive_rk",
+      "fehlberg": "adaptive_rk",
+      "magnus_carlsen": "magnus"
+    }
+    self.propagation_type = propagation_types[self.propagation_method]
 
   # def load_from_dict(self, config_dict):
   #   """
@@ -229,7 +254,6 @@ class InputConfig:
     Returns:
         pydantic_model: Validated input configuration model of type `InputConfigModel`.
     """
-    # TODO: implement input validation
     pydantic_model = InputConfigModel.model_validate(config_dict)
     return pydantic_model
   

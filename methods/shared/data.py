@@ -4,7 +4,7 @@ from typing import List, Literal
 
 # class that holds one data
 class Data:
-    _data: list # List of datapoints. F.e.: [time, value] # TODO rename to _data_list
+    _data: list # List of datapoints. F.e.: [time, value] 
     name: str  # Name of the data
     additional_info: dict | None  # Any additional information about the data
     check_duplicate_points: bool  # Whether to check for duplicate points

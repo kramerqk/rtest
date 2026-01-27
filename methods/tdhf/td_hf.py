@@ -12,7 +12,9 @@ from scipy.fft import fft, fftfreq
 from methods.shared.data import DataHandler
 from methods.shared.progress import generate_progress_bar_object, fmt_compact2
 from methods.shared.results import SimulationResults
+from modules.propagators import *
 from output.cubefile_generator import CubefileGenerator
+from output.molecule_writer import *
 from rich.progress import (
     Progress,
     SpinnerColumn,
@@ -193,7 +195,7 @@ def dm_differential_eq_from_EOM(t, dm, mean_field, DFT, *args, **kwargs):
 
   return dm_dt
 
-def td_hf_simulation(ic : InputConfig) -> SimulationResults:
+def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] = []) -> SimulationResults:
   """Time-Dependent Hartree-Fock Simulation for H2 molecule under a Gaussian laser pulse
   Args:
     dt (float): time step in atomic units
@@ -224,6 +226,9 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
   mol.atom = ic.molecule  # geometry of molecule
   mol.basis = ic.basis  # basis set
   mol.build()  # build molecular orbital basis
+
+  if ic.cubefile_generator is not None and ic.save:
+    ic.cubefile_generator.write_molecule(mol)
 
   # CALCULATE DM0 USING RHF
 
@@ -278,8 +283,8 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
   #   match observable.name:
   #     case "induced_dipole":
   # calc_spectrum = True
-  if ic.calculate_absorption_spectrum or any(
-    observable.observable_type.startswith("induced_dipole") for observable in ic.observable_cfgs
+  if ic.approximate_absorption_spectrum or ic.calculate_absorption_spectrum or any(
+    calculable.name.startswith("induced_dipole") for calculable in ic.calculables
   ):
     # calculate dipole operator matrix in MO basis
     _dipole_operator_ao = mol.intor("int1e_r")  # (3, nao, nao)
@@ -322,61 +327,57 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
       t_end=fmt_compact2(t_end),
       t_fs=fmt_compact2(t_start * globals.AU_TO_FS),
       t_end_fs=fmt_compact2(t_end_fs),
+      cubes="",  # Initialize cubes field
     )
-  # dm0_ao = mean_field.mo_coeff @ dm0 @ mean_field.mo_coeff.T.conj()
-
-  # # TIME LOOP
-  # for t_idx, t in enumerate(track(time, description="[cyan]Propagating[/]")):  # TODO fix dt issue
-  #   # PROPAGATE DM
-  #   dm = propagators.runge_kutta_4(
-  #     t=t,
-  #     y=dm,
-  #     dt=ic.dt,
-  #     func=dm_differential_eq_from_EOM,
-  #     kwargs={
-  #       "hcore": hcore,
-  #       "eri_mo": eri_mo,
-  #       "mean_field": mean_field,
-  #       "DFT": DFT,
-  #       "dipole_operator": dipole_operator,
-  #       "laser_pulses": ic.pulses,
-  #     },
-  #   )
-  #   fock = update_fock(
-  #     hcore=hcore,
-  #     eri_mo=eri_mo,
-  #     dm=dm,
-  #     dipole_operator=dipole_operator,
-  #     laser_pulses=ic.pulses,
-  #     t=t,
-  #     mean_field=mean_field,
-  #     DFT=DFT
 
     update_every = max(1, len(time) // 200)  # update ~200 times max
 
+    # Initialize propagator
+    func_kwargs={
+      "hcore": hcore,
+      "eri_mo": eri_mo,
+      "mean_field": mean_field,
+      "dipole_operator": dipoles_operator,
+      "laser_pulses": ic.pulses,
+      "DFT": DFT,
+      }
+    match ic.propagation_type:
+      case "rk":
+        propagator = RungeKutta(dm_differential_eq_from_EOM, ic.dt, func_kwargs=func_kwargs)
+      case "adaptive_rk":
+        """
+        propagator = AdaptiveTimestepRungeKutta(dm_differential_eq_from_EOM, \
+          ic.dt, ic.propagation_safety_factor, ic.min_dt, ic.max_dt, \
+          ic.propagation_tolerance, ic.propagation_accept, \
+          ic.propagation_exponent)
+        """
+        pass
+      case "magnus":
+        pass
+
+    propagator.set_initial_condition(dm0, 0)
+    propagator.set_method(ic.propagation_method)
+
     # for t_idx, t in enumerate(time, description="[cyan]Propagating[/]")):  # TODO fix dt issue
+
+    # Initial density matrix is saved in AO for the calculation
+    # of density differences in the cubefile
+    dm0_ao = mo_to_ao_dm(mean_field, dm0)
+
     for t_idx, t in enumerate(time):
       
       # UPDATE PROGRESS BAR
       if t_idx % update_every == 0:
-        progress.update(task, t_fs=fmt_compact2(t * globals.AU_TO_FS, strip_trailing=False))
+        cube_status = ""
+        if ic.save:
+          status = ic.cubefile_generator.get_status()
+          cube_status = f" .cube-written={status['written']}/{status['total']}"
+        progress.update(task, t_fs=fmt_compact2(t * globals.AU_TO_FS, strip_trailing=False), cubes=cube_status)
       progress.advance(task)
       
       # PROPAGATE DM
-      dm = propagators.runge_kutta_4(
-        t=t,
-        y=dm,
-        dt=ic.dt,
-        func=dm_differential_eq_from_EOM,
-        kwargs={
-          "hcore": hcore,
-          "eri_mo": eri_mo,
-          "mean_field": mean_field,
-          "dipole_operator": dipoles_operator,
-          "laser_pulses": ic.pulses,
-          "DFT": DFT,
-        },
-      )
+      dm, t, finished = propagator.solve(ic.timeframe+ic.dt)
+
       fock = update_fock(
         hcore=hcore,
         eri_mo=eri_mo,
@@ -387,6 +388,12 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
         t=t,
         DFT=DFT
       )
+
+      #### SAVE CUBEFILES ####
+      if ic.save and t_idx % ic.frames_interval == 0:
+        dm_ao = mo_to_ao_dm(mean_field, dm)
+        dm_diff = (dm_ao - dm0_ao) * 50
+        ic.cubefile_generator.write(mol, dm_diff)
       
       #### CALCULATION OF OBSERVABLES ####
       
@@ -417,15 +424,18 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
 
       # ic.cubefile_generator.write_metadata()
       
-      if ic.calculate_absorption_spectrum:
-        # calculate induced dipole along each axis
+      if ic.approximate_absorption_spectrum or ic.calculate_absorption_spectrum:
+        # make sure induced dipole is stored along relevant axes
         for axis in ["x", "y", "z"]:
-          # check if already calculated above
-
+          # only store relevant dipole axis for this run
+          if ic.calculate_absorption_spectrum:
+            if axis not in absorption_dipole_store_axes:
+              continue
+          # check if already calculated above, if so we can reuse
           induced_dipole_along_axis_stored = results.data_handler.get_data(f"induced_dipole_{axis}", error_if_missing=False)
           if induced_dipole_along_axis_stored is not None:
             if t == induced_dipole_along_axis_stored[-1][0]:
-              induced_dipole_along_axis_decayed = induced_dipole_along_axis_stored[-1][1]  # remove decay to get original value
+              induced_dipole_along_axis_decayed = induced_dipole_along_axis_stored[-1][1]
           else:
             induced_dipole_along_axis = calc_induced_dipole_along_axis(axis)
             induced_dipole_along_axis_decayed = induced_dipole_along_axis * np.exp(-1.0 * 0.04 * t)
@@ -435,11 +445,12 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
             point=[t, induced_dipole_along_axis_decayed],
           )
           
+          
       get_field = True  # TODO make good data structure for observables (like a class or smth) so its cleaner to calculate and store
 
       need_save_pulses = any(
         [
-          ic.calculate_absorption_spectrum,
+          ic.approximate_absorption_spectrum,
           # or if a pulse exists in ic.pulses
           ic.pulses is not None and len(ic.pulses) > 0,
         ]
@@ -458,6 +469,7 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
         # pulse_history_y.append([t, pulses_y])
         # pulse_history_z.append([t, pulses_z])
         
+        # TODO add as additional_info the names of the pulses as saved in point in the order they are saved
         results.data_handler.add_data_point(
           name="pulse_history_x",
           point=[t, pulses_x],
@@ -544,17 +556,39 @@ def td_hf_simulation(ic : InputConfig) -> SimulationResults:
   # ax.set_title("Induced Dipole vs Time")
   # ax.legend()
   # plt.show()
-  
+
+  #### SAVE METADATA FOR CUBEFILES ####
+  if ic.save:
+    ic.cubefile_generator.write_metadata(ic.simulation_method,ic.propagation_method,ic.timeframe,ic.frames_interval)
+    ic.cubefile_generator.close()
   return results
   
 
-def tdhf(ic: InputConfig) -> SimulationResults:
+def tdhf(ic: InputConfig) -> List[SimulationResults]:
   """Time-Dependent Hartree-Fock main function
   Args:
     ic (InputConfig): Input configuration for the TDHF simulation
   Returns:
   """
-  
-  sim_results = td_hf_simulation(ic)
+
+  sim_results = []
+
+  print(f"Calculate absorption spectrum: {ic.calculate_absorption_spectrum}")
+  # If calculate absorption spectrum is true we need to do 3 simulations, one for each axis
+  if ic.calculate_absorption_spectrum:
+    ic_copy = copy.deepcopy(ic)
+    for a in ["x", "y", "z"]:
+      # delete all pulses not along axis i
+      ic_copy.pulses = [pulse for pulse in ic.pulses if pulse.axis == a]
+      if len(ic_copy.pulses) == 0:
+        # TODO
+        logger.warning(f"[TODO] No pulses along axis {a} for absorption spectrum calculation, skipping simulation run for this axis.")
+      ic_copy.calculables = [c for c in ic.calculables if c.name.endswith(a)]
+      print(f"Calculating absorption spectrum along axis {a} with {len(ic_copy.pulses)} pulses")
+      # TODO only store absorption_induced_dipole_{a} in results so that plotter doesn't have to make the explicit choice
+      sim_results.append(td_hf_simulation(ic_copy, absorption_dipole_store_axes=[a]))
+  else:
+    sim_results.append(td_hf_simulation(ic))
+    
   
   return sim_results

@@ -1,3 +1,4 @@
+from typing import List
 from matplotlib.pylab import copy
 from methods.shared.data import DataHandler
 from config.input_config import InputConfig
@@ -24,11 +25,17 @@ class AnalysisResults(SimulationResults):
   Class to hold analysis results derived from simulation results.
   
   Inherits from SimulationResults.
+  
+  - :1 sim result: `.data_handler` is equal to data_handler returned by that sim, + with added analysis data
+  
+  - :multiple sim results: `.data_handler` contains analysis data, `.sim_data_handlers` contains the `DataHandler`'s from each sim
   """
   
-  input_config: InputConfig
+  sim_input_configs: List[InputConfig]
+  sim_data_handlers: List[DataHandler]
   data_handler: DataHandler
   
-  def __init__(self, super_object: SimulationResults):
-    self.input_config = super_object.input_config
-    self.data_handler = super_object.data_handler
+  def __init__(self, super_objects: List[SimulationResults]):
+    self.sim_input_configs = [super_object.input_config for super_object in super_objects]
+    self.sim_data_handlers = [super_object.data_handler for super_object in super_objects]
+    self.data_handler = DataHandler()

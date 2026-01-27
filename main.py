@@ -1,9 +1,11 @@
+from typing import List
 from analysis.results_analysis import further_analysis
 from methods.shared.results import SimulationResults
 from config.input_config import InputConfig
 from methods.tdhf.td_hf import tdhf
 from methods.tddft.td_dft import td_dft_simulation
 from plotting.plotter import plot_simulation_results
+from results.results import save_results
 import utils.custom_logging as c_logger
 import logging
 
@@ -19,13 +21,12 @@ if __name__ == "__main__":
   logger.info(f"Starting simulation. Method: [bold cyan]{ic.simulation_method}[/]", extra={"markup": True})
   match ic.simulation_method:
     case "hf" | "dft":
-      results: SimulationResults = tdhf(ic)
+      results: List[SimulationResults] = tdhf(ic)
     case "dft_not_von_neumann":
-      results: SimulationResults = tdhf(ic)
+      results: SimulationResults = td_dft_simulation(ic)
     case _:
       raise ValueError(f"Unknown simulation method: {ic.simulation_method}. Expected 'hf', 'dft', or 'dft_not_von_neumann'.")
     
   analysis_results = further_analysis(ic, results)
+  save_results(analysis_results, results, ic)
   plot_simulation_results(analysis_results, ic)
-
-
