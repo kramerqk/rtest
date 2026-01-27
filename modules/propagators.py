@@ -21,7 +21,7 @@ class Propagator:
     N = int((T - self.t) / self.dt)
     if N < 1:
       return self.advance() + (False,)
-    # assert(self.advance() is not None)
+    #assert(self.advance() is not None)
     for n in range(N):
       if n < N - 1:
         return self.advance() + (False,)

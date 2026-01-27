@@ -5,7 +5,7 @@ from methods.shared.results import SimulationResults, AnalysisResults
 from scipy.fft import fft, fftfreq
 import methods.shared.globals as globals
 from methods.shared.data import Data, DataHandler
-from methods.shared.extrapolate import damped_cos_extrapolate
+from methods.shared.extrapolate import damped_cos_multimode_extrapolate_shared_gamma
 
 
 def _calculate_absorption_spectrum(ic: InputConfig, sim_results: List[SimulationResults]) -> tuple[np.ndarray, np.ndarray]:
@@ -215,20 +215,24 @@ def further_analysis(ic: InputConfig, sim_results: list[SimulationResults]) -> A
             dipole_values = [val[1] for val in dipole_data]
 
             # perform extrapolation
-            ext_times, ext_dipole_values = damped_cos_extrapolate(
-              time=times,
-              value=dipole_values,
-              n_terms=1,
-              train_fraction=1,
-              n_steps=ic.extrapolate_induced_dipole["steps_beyond_timeframe"], #TODO meake a user variable in yaml
+            ext_t, ext_mu = damped_cos_multimode_extrapolate_shared_gamma(
+                times=times,
+                values=dipole_values,
+                dt=ic.dt,
+                steps_beyond=5000,
+                K=3,
+
+                fix_gamma=True,
+                gamma_bounds=(0.04, 0.04),  # ← THIS is the key line
+                use_global_gamma_guess=False,
             )
-            print("length of ext times:", len(ext_times))
+            print("length of ext times:", len(ext_t))
             
             # store extrapolated data
             analysis_results.data_handler.add_data(
               data=Data(
                 name=f"{calculable.name}_extrapolated",
-                data=[[ext_times[i], ext_dipole_values[i]] for i in range(len(ext_times))],
+                data=[[ext_t[i], ext_mu[i]] for i in range(len(ext_t))],
               )
             )
             print("Added extrapolated data for", calculable.name)
