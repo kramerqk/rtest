@@ -183,7 +183,7 @@ propagation:
   # Time-propagation method used on the density matrix (optional, default: "rk4")
   # Allowed values:
   #   * "rk4"
-  #   * "magnus_carlsen"
+  #   * "magnus"
   # Additional custom integrators may be specified as:
   #   * "custom_<name>"
   method: "rk4"

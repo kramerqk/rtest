@@ -794,7 +794,7 @@ def plot_results(
   if show:
     plt.show()
 
-def plot_simulation_results(results: AnalysisResults, ic: InputConfig):
+def plot_simulation_results(results: AnalysisResults, ic: InputConfig) -> plt.Figure:
   """
   Prepare and plot the simulation results based on the input configuration.
   """
@@ -807,4 +807,8 @@ def plot_simulation_results(results: AnalysisResults, ic: InputConfig):
     dpi=110,
     left_hspace=0.13,
     right_hspace=0.13,
+    show=False,  # Don't show yet, return figure first
   )
+  
+  fig = plt.gcf()
+  return fig

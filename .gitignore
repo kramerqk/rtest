@@ -24,8 +24,11 @@ input.yaml
 # ignore Code explanation
 code_explanation.md
 
-# ignore /out files
-out/*
+# ignore any folders in /out, not files
+out/*/
+
+# ignore any folders in /output, not files
+output/*/
 
 # ignore input[number].yaml
 input[0-9]*.yaml

@@ -8,7 +8,7 @@ import re
 
 
 class CubefileGenerator:
-  def __init__(self, nx=50, ny=50, nz=50, outfile="cubefile", n_workers=14, subfolder_prefix="run", output_dir=None):
+  def __init__(self, nx=50, ny=50, nz=50, outfile="cubefile", n_workers=14, subfolder_prefix="run", output_dir=None, run_id=None):
     self.nx = nx
     self.ny = ny
     self.nz = nz
@@ -16,10 +16,11 @@ class CubefileGenerator:
     self.write_counter = 0
     self.n_workers = n_workers
     self.subfolder_prefix = subfolder_prefix
+    self.run_id = run_id
     
     # Determine the output subfolder (or use provided one)
     if output_dir is None:
-      self.output_dir = self._get_next_output_dir()
+      self.output_dir = self._get_output_dir()
       os.makedirs(self.output_dir, exist_ok=True)
     else:
       self.output_dir = output_dir
@@ -32,26 +33,15 @@ class CubefileGenerator:
     self._lock = threading.Lock()
     self._init_workers()
 
-  def _get_next_output_dir(self):
-    """Find the next available run directory"""
+  def _get_output_dir(self):
+    """Get output directory using run_id"""
     base_dir = "output"
     os.makedirs(base_dir, exist_ok=True)
     
-    # Find all existing subdirectories matching the pattern
-    pattern = re.compile(rf"^{re.escape(self.subfolder_prefix)}(\d+)$")
-    max_num = 0
+    if self.run_id is None:
+      raise ValueError("run_id must be provided to CubefileGenerator")
     
-    for item in os.listdir(base_dir):
-      full_path = os.path.join(base_dir, item)
-      if os.path.isdir(full_path):
-        match = pattern.match(item)
-        if match:
-          num = int(match.group(1))
-          max_num = max(max_num, num)
-    
-    # Create next run directory
-    next_num = max_num + 1
-    return os.path.join(base_dir, f"{self.subfolder_prefix}{next_num}")
+    return os.path.join(base_dir, f"{self.run_id}")
 
   def _init_workers(self):
     """Initialize the worker threads"""
