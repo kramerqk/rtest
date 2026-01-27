@@ -227,7 +227,8 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
   mol.basis = ic.basis  # basis set
   mol.build()  # build molecular orbital basis
 
-  ic.cubefile_generator.write_molecule(mol)
+  if ic.cubefile_generator is not None and ic.save:
+    ic.cubefile_generator.write_molecule(mol)
 
   # CALCULATE DM0 USING RHF
 
@@ -559,8 +560,7 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
   #### SAVE METADATA FOR CUBEFILES ####
   if ic.save:
     ic.cubefile_generator.write_metadata(ic.simulation_method,ic.propagation_method,ic.timeframe,ic.frames_interval)
-  
-  ic.cubefile_generator.close()
+    ic.cubefile_generator.close()
   return results
   
 
