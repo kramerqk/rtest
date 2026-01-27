@@ -1,8 +1,10 @@
+import logging
 from typing import List
+from matplotlib import pyplot as plt
 import numpy as np
 from config.input_config import InputConfig
 from methods.shared.results import AnalysisResults, SimulationResults
-
+import os
 
 def save_results(analysis_results: AnalysisResults, sim_results: List[SimulationResults], ic: InputConfig) -> None:
     """
@@ -18,7 +20,7 @@ def save_results(analysis_results: AnalysisResults, sim_results: List[Simulation
     import logging
 
     logger = logging.getLogger("RESULTS_SAVER")
-    output_dir = "out/"
+    output_dir = f"out/{ic.run_id}/results/"
     os.makedirs(output_dir, exist_ok=True)
 
     # save numpy arrays
@@ -27,6 +29,26 @@ def save_results(analysis_results: AnalysisResults, sim_results: List[Simulation
         for r, sim_result in enumerate(sim_results):
             induced_dipole_r = sim_result.data_handler.get_data("induced_dipole_" + a, error_if_missing=False)
             if induced_dipole_r is not None:
-                np.save(os.path.join(output_dir, f"run{r}_induced_dipole_{a}.npy"),
+                fname = f"{sim_result.input_config.run_id}_run{r}_induced_dipole_{a}.npy"
+                np.save(os.path.join(output_dir, fname),
                         induced_dipole_r)
-                logger.info(f"Saved induced dipole data for {a}-direction to {output_dir}run{r}_induced_dipole_{a}.npy")
+                logger.info(f"Saved induced dipole data for {a}-direction to {fname}")
+                
+    # save 
+
+def save_figure(fig: plt.Figure, ic: InputConfig, filename: str, dpi=1000) -> None:
+    """
+    Save a matplotlib figure to disk.
+
+    Parameters:
+    - fig: The matplotlib figure to save.
+    - filename: The filename (including path) where the figure will be saved.
+    """
+
+    output_dir = f"out/{ic.run_id}/figures/"
+    os.makedirs(output_dir, exist_ok=True)
+    fname = f"{ic.run_id}_{filename}"
+    fig_path = os.path.join(output_dir, fname)
+    fig.savefig(fig_path, dpi=dpi)
+    logger = logging.getLogger("RESULTS_SAVER")
+    logger.info(f"Saved figure to {fig_path}")

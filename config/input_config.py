@@ -4,6 +4,8 @@ from config.config_schema import InputConfigModel
 from methods.shared.pulse import Pulse
 from methods.shared.calculable import Calculable
 from output.cubefile_generator import CubefileGenerator
+import uuid
+from datetime import datetime
 # from config.reference_molecules import reference_molecules
 
 import logging
@@ -29,6 +31,7 @@ class InputConfig:
   save: bool | None
   frames_interval: int | None
   cubefile_generator: CubefileGenerator | None
+  run_id: str | None
   
   def __init__(
     self, 
@@ -64,7 +67,11 @@ class InputConfig:
     Returns:
         self: The InputConfig instance with loaded configuration.
     """
+    
+    # set run_id using a unique identifier, e.g., timestamp or UUID
+    self.run_id = self.new_run_id()
     # Load dict from input.yaml, if not exists fall back to input.template.yaml
+    
     try:
       with open("input.yaml", "r") as f:
         config_dict = yaml.safe_load(f)
@@ -77,6 +84,7 @@ class InputConfig:
       self.load_from_pydantic_model(model=pydantic_model)
     else:
       self.load_from_dict(config_dict=config_dict)
+
     return self
   
   def load_from_pydantic_model(self, model: InputConfigModel):
@@ -107,7 +115,7 @@ class InputConfig:
     if self.save:
       self.frames_interval = model.cubefile.frames_interval
       filename = model.cubefile.filename
-      self.cubefile_generator = CubefileGenerator(outfile=filename)
+      self.cubefile_generator = CubefileGenerator(outfile=filename, run_id=self.run_id)
 
     # Laser options
     self.pulses = []
@@ -177,7 +185,7 @@ class InputConfig:
       "rk4": "rk",
       "euler_heun": "adaptive_rk",
       "fehlberg": "adaptive_rk",
-      "magnus_carlsen": "magnus"
+      "magnus": "magnus"
     }
     self.propagation_type = propagation_types[self.propagation_method]
 
@@ -267,3 +275,10 @@ class InputConfig:
       return reference_molecules[ref_molecule_name]
     else:
       raise ValueError(f"Reference molecule '{ref_molecule_name}' not found in reference_molecules.yaml.")
+  
+  def new_run_id(self) -> str:
+    """
+    Generate a new unique run ID.
+    """
+    self.run_id = datetime.now().strftime("%Y%m%d_%H%M%S")
+    return self.run_id

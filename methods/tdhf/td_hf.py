@@ -12,7 +12,7 @@ from scipy.fft import fft, fftfreq
 from methods.shared.data import DataHandler
 from methods.shared.progress import generate_progress_bar_object, fmt_compact2
 from methods.shared.results import SimulationResults
-from modules.propagators import *
+from modules.propagators import RungeKutta, AdaptiveTimestepRungeKutta, MagnusSCF
 from output.cubefile_generator import CubefileGenerator
 from output.molecule_writer import *
 from rich.progress import (
@@ -168,16 +168,18 @@ def dm_differential_eq_from_EOM(t, dm, mean_field, DFT, *args, **kwargs):
                      Currently missing: {', '.join([name for name, val in [('hcore', hcore), ('eri_mo', eri_mo), ('dipole_operator', dipole_operator), ('laser_pulses', laser_pulses)] if val is None])}"
     )
 
-  fock = update_fock(
-    hcore=hcore,
-    eri_mo=eri_mo,
-    dm=dm,
-    dipole_operator=dipole_operator,
-    laser_pulses=laser_pulses,
-    t=t,
-    mean_field =mean_field,
-    DFT=DFT
-  )
+  # fock = update_fock(
+  #   hcore=hcore,
+  #   eri_mo=eri_mo,
+  #   dm=dm,
+  #   dipole_operator=dipole_operator,
+  #   laser_pulses=laser_pulses,
+  #   t=t,
+  #   mean_field =mean_field,
+  #   DFT=DFT
+  # )
+  
+  fock = globals.get_variable("fock_matrix", error_if_missing=True)
 
   if fock is None:
     if len(args) > 0:
@@ -353,16 +355,30 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
         """
         pass
       case "magnus":
-        pass
-
+        propagator = MagnusSCF(
+          hcore=hcore,
+          eri_mo=eri_mo,
+          dipole_operator=dipoles_operator,
+          laser_pulses=ic.pulses,
+          mean_field=mean_field,
+          DFT=DFT,
+          dt=ic.dt,
+          update_fock_func=update_fock
+        )
+        
     propagator.set_initial_condition(dm0, 0)
-    propagator.set_method(ic.propagation_method)
+    # Only RK-based propagators need set_method
+    if hasattr(propagator, 'set_method'):
+      propagator.set_method(ic.propagation_method)
 
     # for t_idx, t in enumerate(time, description="[cyan]Propagating[/]")):  # TODO fix dt issue
 
     # Initial density matrix is saved in AO for the calculation
     # of density differences in the cubefile
     dm0_ao = mo_to_ao_dm(mean_field, dm0)
+
+    # allocat fock matrix space
+    globals.set_variable("fock_matrix", np.zeros_like(hcore, dtype="complex"))
 
     for t_idx, t in enumerate(time):
       
@@ -374,20 +390,24 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
           cube_status = f" .cube-written={status['written']}/{status['total']}"
         progress.update(task, t_fs=fmt_compact2(t * globals.AU_TO_FS, strip_trailing=False), cubes=cube_status)
       progress.advance(task)
-      
-      # PROPAGATE DM
-      dm, t, finished = propagator.solve(ic.timeframe+ic.dt)
 
-      fock = update_fock(
-        hcore=hcore,
-        eri_mo=eri_mo,
-        dm=dm,
-        dipole_operator=globals.get_variable("dipole_operator"),
-        laser_pulses=ic.pulses,
-        mean_field=mean_field,
-        t=t,
-        DFT=DFT
-      )
+      # PROPAGATE DM
+      if ic.propagation_type == "magnus":
+        dm, t, fock = propagator.advance()
+        globals.get_variable("fock_matrix")[:] = fock  # update global fock matrix
+      else:
+        dm, t = propagator.advance()
+        fock = update_fock(
+          hcore=hcore,
+          eri_mo=eri_mo,
+          dm=dm,
+          dipole_operator=globals.get_variable("dipole_operator"),
+          laser_pulses=ic.pulses,
+          mean_field=mean_field,
+          t=t,
+          DFT=DFT
+        )
+        globals.get_variable("fock_matrix")[:] = fock  # update global fock matrix
 
       #### SAVE CUBEFILES ####
       if ic.save and t_idx % ic.frames_interval == 0:

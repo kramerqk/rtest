@@ -1,7 +1,7 @@
 import yaml
 from helpers.fraction_loader import get_fraction_loader
-from config.config_loader import cfg
 
+MATH_EPS = 1e-14
 class ButcherTableau:
   def __init__(self, method):
     self.method = method
@@ -20,4 +20,4 @@ class ButcherTableau:
       self.b_hat = data[method]["b_hat"]
 
     # Sum of b_i needs to be 1 for convergence
-    assert abs(sum(self.b)-1) < float(cfg["math"]["eps"]), "Sum of b_i does not equal 1"
+    assert abs(sum(self.b)-1) < float(MATH_EPS), "Sum of b_i does not equal 1"

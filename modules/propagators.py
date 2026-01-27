@@ -1,6 +1,8 @@
 from modules.butcher_tableau import ButcherTableau
 import numpy as np
 from math import isnan, isinf
+from scipy.linalg import expm, norm
+from typing import Any, List
 
 class Propagator:
   """
@@ -32,6 +34,7 @@ class Propagator:
     raise NotImplementedError("Base class has no 'advance' function")
 
 class RungeKutta(Propagator):
+  
   def set_method(self, method):
     self.bt = ButcherTableau(method)
 
@@ -132,3 +135,160 @@ class AdaptiveTimestepRungeKutta(AdaptiveTimestepPropagator):
       return low, error
     else:
       return high, error
+
+
+class MagnusSCF(Propagator):
+  """
+  Magnus-SCF propagator for time-dependent density matrix evolution.
+  
+  This propagator uses a self-consistent field (SCF) approach combined with
+  the Magnus expansion to propagate the density matrix.
+  """
+  
+  def __init__(self, 
+               hcore: np.ndarray,
+               eri_mo: np.ndarray,
+               dipole_operator: Any,
+               laser_pulses: List[Any],
+               mean_field: Any,
+               DFT: bool,
+               dt: float,
+               update_fock_func: Any,
+               convergence_threshold: float = 1e-16,
+               func_kwargs={}):
+    """
+    Initialize the Magnus-SCF propagator.
+    
+    Args:
+      hcore: Core Hamiltonian matrix
+      eri_mo: Electron repulsion integrals in MO basis
+      dipole_operator: Dipole operator for field-matter interaction
+      laser_pulses: List of laser pulse objects
+      mean_field: Mean field object
+      DFT: Whether to use DFT (True) or Hartree-Fock (False)
+      dt: Time step
+      update_fock_func: Function to calculate Fock matrix
+      convergence_threshold: SCF convergence criterion
+      func_kwargs: Additional function keyword arguments
+    """
+    super().__init__(f=None, dt=dt, func_kwargs=func_kwargs)
+    self.hcore = hcore
+    self.eri_mo = eri_mo
+    self.dipole_operator = dipole_operator
+    self.laser_pulses = laser_pulses
+    self.mean_field = mean_field
+    self.DFT = DFT
+    self.update_fock_func = update_fock_func
+    self.convergence_threshold = convergence_threshold
+  
+  def advance(self):
+    """
+    Advance the density matrix by one time step using Magnus-SCF.
+    
+    Returns:
+      tuple: (dm_new, t_new, fock_final) - Updated density matrix, time, and final Fock matrix
+    """
+    dm = self.u
+    t = self.t
+    dt = self.dt
+    
+    # Calculate initial Fock matrix at t
+    F_0 = self.update_fock_func(
+      hcore=self.hcore,
+      eri_mo=self.eri_mo,
+      dm=dm,
+      dipole_operator=self.dipole_operator,
+      laser_pulses=self.laser_pulses,
+      t=t,
+      mean_field=self.mean_field,
+      DFT=self.DFT
+    )
+    
+    # Initial guess for mid-point Fock matrix
+    F_mid_guess = F_0
+    dm_old = dm.copy()
+    fock_final = F_0
+    
+    # SCF iterations
+    while True:
+      # Calculate time evolution operator
+      U = expm(-1.0j * F_mid_guess * dt)
+      
+      # Propagate density matrix
+      dm_new = U @ dm @ U.conj().T
+      
+      # Check convergence
+      if norm(dm_new - dm_old)**2 < self.convergence_threshold:
+        break
+      
+      dm_old = dm_new.copy()
+      
+      # Calculate Fock matrix at t+dt
+      fock_end = self.update_fock_func(
+        hcore=self.hcore,
+        eri_mo=self.eri_mo,
+        dm=dm_new,
+        dipole_operator=self.dipole_operator,
+        laser_pulses=self.laser_pulses,
+        t=t + dt,
+        mean_field=self.mean_field,
+        DFT=self.DFT
+      )
+      
+      # Update mid-point Fock matrix guess
+      F_mid_guess = 0.5 * (F_0 + fock_end)
+      fock_final = fock_end
+    
+    # Update propagator state
+    self.u = dm_new
+    self.t = t + dt
+    
+    return self.u, self.t, fock_final
+
+
+# #TODO move these two functions into a class
+# def calculate_time_evolution_operator(dm, F=None):
+#   return expm(-1.0j * F * dt)
+
+# def magnus_scf(
+#     hcore: np.ndarray,
+#     eri_mo: np.ndarray,
+#     dm: np.ndarray,
+#     dipole_operator: DipoleOperator,
+#     laser_pulses: List[Pulse],
+#     t: float,
+#     dt: float,
+#     mean_field: Any,
+#     DFT: bool):
+#   crit = 1e-16
+#   F_0 = update_fock(
+#     hcore=hcore,
+#     eri_mo=eri_mo,
+#     dm=dm,
+#     dipole_operator=dipole_operator,
+#     laser_pulses=laser_pulses,
+#     t=t,
+#     mean_field=mean_field,
+#     DFT=DFT
+#   )
+#   F_mid_guess = F_0
+#   dm_old = dm.copy()
+#   while True:
+#     print("-> Magnus-SCF iteration")
+#     U = calculate_time_evolution_operator(dm,F_mid_guess)
+#     dm_new = U @ dm @ U.conj().T
+#     if norm((dm_new - dm_old))**2 < crit:
+#       break
+#     dm_old = dm_new.copy()
+#     fock = update_fock(
+#       hcore=hcore,
+#       eri_mo=eri_mo,
+#       dm=dm_new,
+#       dipole_operator=dipole_operator,
+#       laser_pulses=laser_pulses,
+#       t=t+dt,
+#       mean_field=mean_field,
+#       DFT=DFT
+#     ) # step 5 
+#     F_mid_guess = 0.5 * (F_0 + fock)
+#   return dm_new

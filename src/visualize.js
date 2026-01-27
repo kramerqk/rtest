@@ -165,7 +165,7 @@ class Molecule {
 // This will use the run folder determined by readMetadata
 async function loadAndDisplayMolecule() {
   const meta = await readMetadata();
-  const molPath = `../output/run${meta.runNumber}/mol.xyz`;
+  const molPath = `../output/${meta.runId}/mol.xyz`;
   
   Molecule.fromXYZ(molPath).then(mol => {
     const center = mol.getCenter();

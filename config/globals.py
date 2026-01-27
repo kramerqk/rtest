@@ -1,0 +1,1 @@
+# TODO make all out file paths (images, .cube, results, ... (can still use run_id)) global rather than hardcoded in specific positions in js and .py files
