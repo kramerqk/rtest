@@ -26,3 +26,6 @@ code_explanation.md
 
 # ignore /out files
 out/*
+
+# ignore input[number].yaml
+input[0-9]*.yaml
