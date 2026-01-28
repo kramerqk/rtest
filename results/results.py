@@ -34,7 +34,14 @@ def save_results(analysis_results: AnalysisResults, sim_results: List[Simulation
                         induced_dipole_r)
                 logger.info(f"Saved induced dipole data for {a}-direction to {fname}")
                 
-    # save 
+    # save trace of density matrix if available
+    for r, sim_result in enumerate(sim_results):
+        trace_density_matrix = sim_result.data_handler.get_data("trace_density_matrix", error_if_missing=False)
+        if trace_density_matrix is not None:
+            fname = f"{sim_result.input_config.run_id}_run{r}_trace_density_matrix.npy"
+            np.save(os.path.join(output_dir, fname),
+                    trace_density_matrix)
+            logger.info(f"Saved trace of density matrix to {fname}")
 
 def save_figure(fig: plt.Figure, ic: InputConfig, filename: str, dpi=1000) -> None:
     """

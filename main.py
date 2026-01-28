@@ -33,4 +33,5 @@ if __name__ == "__main__":
   save_results(analysis_results, results, ic)
   fig: plt.Figure = plot_simulation_results(analysis_results, ic)
   plt.show()
+  logger.warning("Saving figure, don't quit...")
   save_figure(fig, ic, filename="simulation_results.png", dpi=1000)

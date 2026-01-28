@@ -509,6 +509,21 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
       else:
         pulse_history_last = "(not saved)"
         
+      
+      #######benchmarks
+
+      # output the deviation of the trace from the expected number of electrons
+      trace_dm = np.trace(dm).real
+      N_electrons = np.trace(dm0).real  # Expected value (number of electrons)
+      trace_deviation = trace_dm - N_electrons
+      results.data_handler.add_data_point(
+        name="trace_density_matrix",
+        point=[t, trace_deviation],
+        create_if_missing=True,
+      )
+      
+
+      #######
 
       get_energy = True
       if get_energy:

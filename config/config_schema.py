@@ -253,12 +253,12 @@ class PropagationConfig(BaseModel):
     @classmethod
     def check_method(cls, v: str) -> str:
         allowed_fixed = {
-            # "forward_euler",
-            # "explicit_midpoint",
-            # "heun",
+            "forward_euler",
+            "explicit_midpoint",
+            "heun",
             "rk4",
-            # "euler_heun",
-            # "fehlberg",
+            "euler_heun",
+            "fehlberg",
             "magnus",
         }
         if v in allowed_fixed:

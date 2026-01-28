@@ -33,3 +33,5 @@ output/*/
 
 # ignore input[number].yaml
 input[0-9]*.yaml
+
+localtesting
