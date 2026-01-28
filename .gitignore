@@ -24,8 +24,9 @@ input.yaml
 # ignore Code explanation
 code_explanation.md
 
-# ignore any folders in /out, not files
+# ignore any folders in /out, not files, EXCEPT /out/from_thingy/
 out/*/
+!out/from_thingy/
 
 # ignore any folders in /output, not files
 output/*/
