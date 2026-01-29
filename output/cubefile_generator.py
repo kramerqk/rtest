@@ -5,6 +5,7 @@ import threading
 from queue import Queue, Empty
 import os
 import re
+from config.globals import get_output_path
 
 
 class CubefileGenerator:
@@ -35,13 +36,10 @@ class CubefileGenerator:
 
   def _get_output_dir(self):
     """Get output directory using run_id"""
-    base_dir = "output"
-    os.makedirs(base_dir, exist_ok=True)
-    
     if self.run_id is None:
       raise ValueError("run_id must be provided to CubefileGenerator")
     
-    return os.path.join(base_dir, f"{self.run_id}")
+    return str(get_output_path(self.run_id))
 
   def _init_workers(self):
     """Initialize the worker threads"""

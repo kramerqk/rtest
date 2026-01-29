@@ -3,6 +3,7 @@ from typing import List
 from matplotlib import pyplot as plt
 import numpy as np
 from config.input_config import InputConfig
+from config.globals import get_results_path, get_figures_path
 from methods.shared.results import AnalysisResults, SimulationResults
 import os
 
@@ -20,7 +21,7 @@ def save_results(analysis_results: AnalysisResults, sim_results: List[Simulation
     import logging
 
     logger = logging.getLogger("RESULTS_SAVER")
-    output_dir = f"out/{ic.run_id}/results/"
+    output_dir = str(get_results_path(ic.run_id))
     os.makedirs(output_dir, exist_ok=True)
 
     # save numpy arrays
@@ -32,7 +33,7 @@ def save_results(analysis_results: AnalysisResults, sim_results: List[Simulation
                 fname = f"{sim_result.input_config.run_id}_run{r}_induced_dipole_{a}.npy"
                 np.save(os.path.join(output_dir, fname),
                         induced_dipole_r)
-                logger.info(f"Saved induced dipole data for {a}-direction to {fname}")
+                logger.info(f"Saved induced dipole data for {a}-direction to {output_dir}/{fname}")
                 
     # save trace of density matrix if available
     for r, sim_result in enumerate(sim_results):
@@ -41,8 +42,7 @@ def save_results(analysis_results: AnalysisResults, sim_results: List[Simulation
             fname = f"{sim_result.input_config.run_id}_run{r}_trace_density_matrix.npy"
             np.save(os.path.join(output_dir, fname),
                     trace_density_matrix)
-            logger.info(f"Saved trace of density matrix to {fname}")
-
+            logger.info(f"Saved trace of density matrix to {output_dir}/{fname}")
 def save_figure(fig: plt.Figure, ic: InputConfig, filename: str, dpi=1000) -> None:
     """
     Save a matplotlib figure to disk.
@@ -52,7 +52,7 @@ def save_figure(fig: plt.Figure, ic: InputConfig, filename: str, dpi=1000) -> No
     - filename: The filename (including path) where the figure will be saved.
     """
 
-    output_dir = f"out/{ic.run_id}/figures/"
+    output_dir = str(get_figures_path(ic.run_id))
     os.makedirs(output_dir, exist_ok=True)
     fname = f"{ic.run_id}_{filename}"
     fig_path = os.path.join(output_dir, fname)

@@ -2,7 +2,8 @@
 from typing import List, Optional, Tuple
 import matplotlib.pyplot as plt
 import math
-import methods.shared.globals as globals
+import methods.shared.runtime_globals as runtime_globals
+from config.globals import AU_TO_FS, HA_TO_EV
 from config.input_config import InputConfig
 import methods.shared.data as Data
 import logging
@@ -293,10 +294,10 @@ def plot_results(
   ) -> None:
     """
     Keep the PRIMARY x-axis at the bottom in a.u.
-    Add a SECOND bottom x-axis underneath it in fs (using globals.AU_TO_FS).
+    Add a SECOND bottom x-axis underneath it in fs (using AU_TO_FS constant).
     Assumes primary x is time in a.u.
     """
-    au_to_fs = float(globals.AU_TO_FS)
+    au_to_fs = float(AU_TO_FS)
 
     def forward(x_au):
       return x_au * au_to_fs
@@ -318,10 +319,10 @@ def plot_results(
   ) -> None:
     """
     Keep the PRIMARY x-axis at the bottom in eV.
-    Add a SECOND bottom x-axis underneath it in Ha (using globals.HA_TO_EV).
+    Add a SECOND bottom x-axis underneath it in Ha (using HA_TO_EV constant).
     Assumes primary x is energy in eV.
     """
-    ha_to_ev = float(getattr(globals, "HA_TO_EV", 27.211386245988))
+    ha_to_ev = float(HA_TO_EV)
     ev_to_ha = 1.0 / ha_to_ev
 
     def forward(x_ev):
@@ -510,7 +511,7 @@ def plot_results(
       ax.grid(True, alpha=0.25)
 
       # Secondary top axis: Ha
-      ha_to_ev = float(getattr(globals, "HA_TO_EV", 27.211386245988))
+      ha_to_ev = float(HA_TO_EV)
       ev_to_ha = 1.0 / ha_to_ev
       secax = ax.secondary_xaxis(
         "top",
@@ -520,7 +521,7 @@ def plot_results(
 
       # Under-plot in wavelength [µm]
       ax_um = left_axes[r + 1]
-      ev_um = float(getattr(globals, "EV_UM", 1.239841984))
+      ev_um = float(getattr(runtime_globals, "EV_UM", 1.239841984))
       xy_um = [(ev_um / xe, yi) for xe, yi in zip(x_ev, y) if xe is not None and xe != 0.0]
 
       if not xy_um:

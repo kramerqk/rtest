@@ -9,6 +9,7 @@ from pyscf import dft
 from pyscf import gto
 from pyscf import tdscf
 
+from config.globals import HA_TO_EV, SPEED_OF_LIGHT
 from modules import propagators
 from output.cubefile_generator import CubefileGenerator
 
@@ -218,7 +219,7 @@ def LR_comparision(results, input_config, original_mean_field, lr_energies=None)
   td = tdscf.TDDFT(original_mean_field)  # or TDDFT(mean_field)
   td.nstates = 10  # number of excited states to compute
   td.kernel()  # runs LR-TDDFT
-  lr_energies = np.real(td.e)*27.2114  # convert to eV
+  lr_energies = np.real(td.e) * HA_TO_EV  # convert to eV
   plot_dft_results(results, input_config, lr_energies=lr_energies)
 
 def plot_dft_results(results, input_config, lr_energies=None):
@@ -226,15 +227,13 @@ def plot_dft_results(results, input_config, lr_energies=None):
     dipoles = np.asarray(results.get("induced_dipole"))
     fields = np.asarray(results.get("field"))
 
-    ha_to_ev = 27.2114  # Hartree to eV conversion factor
-    speed_of_light_au = 137.03599908410834  # speed of light in atomic units
     nt = len(time)
 
     induced_dipole = fft(dipoles)[1:nt//2]
     field_w = fft(fields)[1:nt//2]  # z-component of the field
     w = (fftfreq(n=nt))[1 : nt // 2] * ((2 * np.pi) / input_config.dt)  # angular frequency
 
-    spec = ((4.0 * w * np.pi) / speed_of_light_au) * np.imag(induced_dipole / field_w)
+    spec = ((4.0 * w * np.pi) / SPEED_OF_LIGHT) * np.imag(induced_dipole / field_w)
 
 
     
@@ -244,7 +243,7 @@ def plot_dft_results(results, input_config, lr_energies=None):
     axes[0].set_ylabel("induced dipole / a.u.")
 
     max_idx = min(100, len(w))
-    axes[1].plot(w[:max_idx] * ha_to_ev, spec[:max_idx])
+    axes[1].plot(w[:max_idx] * HA_TO_EV, spec[:max_idx])
     axes[1].set_xlabel("energy / eV")
     axes[1].set_ylabel("relative intensity / arb. unit")
 

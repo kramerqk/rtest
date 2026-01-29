@@ -1,9 +1,9 @@
 from typing import List
 import numpy as np
 from config.input_config import InputConfig
+from config.globals import HA_TO_EV, SPEED_OF_LIGHT
 from methods.shared.results import SimulationResults, AnalysisResults
 from scipy.fft import fft, fftfreq
-import methods.shared.globals as globals
 from methods.shared.data import Data, DataHandler
 from methods.shared.extrapolate import damped_cos_multimode_extrapolate_shared_gamma
 
@@ -50,7 +50,7 @@ def _calculate_absorption_spectrum(ic: InputConfig, sim_results: List[Simulation
   
   w = (fftfreq(n=nt))[1 : nt // 2] * ((2 * np.pi) / ic.dt)  # angular frequency
 
-  spec = ((4.0 * w * np.pi) / globals.SPEED_OF_LIGHT) * np.imag(alpha_trace)
+  spec = ((4.0 * w * np.pi) / SPEED_OF_LIGHT) * np.imag(alpha_trace)
   
   return w, spec
 
@@ -75,7 +75,7 @@ def further_analysis(ic: InputConfig, sim_results: list[SimulationResults]) -> A
     analysis_results.data_handler.add_data(
       data=Data(
         name="absorption_spectrum",
-        data=[[[w[i], w[i] * globals.HA_TO_EV], spec_i[i]] for i in range(len(w))],
+        data=[[[w[i], w[i] * HA_TO_EV], spec_i[i]] for i in range(len(w))],
       )
     )
   
@@ -144,14 +144,14 @@ def further_analysis(ic: InputConfig, sim_results: list[SimulationResults]) -> A
     
     w = (fftfreq(n=nt))[1 : nt // 2] * ((2 * np.pi) / ic.dt)  # angular frequency
 
-    spec = ((4.0 * w * np.pi) / globals.SPEED_OF_LIGHT) * np.imag(alpha_trace)
+    spec = ((4.0 * w * np.pi) / SPEED_OF_LIGHT) * np.imag(alpha_trace)
     
     # store absorption spectrum data
     
     analysis_results.data_handler.add_data(
       data=Data(
         name="absorption_spectrum",
-        data=[[[w[i], w[i] * globals.HA_TO_EV], spec[i]] for i in range(len(w))],
+        data=[[[w[i], w[i] * HA_TO_EV], spec[i]] for i in range(len(w))],
       )
     )
 
@@ -183,21 +183,21 @@ def further_analysis(ic: InputConfig, sim_results: list[SimulationResults]) -> A
       analysis_results.data_handler.add_data(
         data=Data(
           name="laser_field_x_spectrum",
-          data=[[[w[i], w[i] * globals.HA_TO_EV], field_x_fft[i]] for i in range(len(w))],
+          data=[[[w[i], w[i] * HA_TO_EV], field_x_fft[i]] for i in range(len(w))],
         )
       )
     if field_y_fft is not None:
       analysis_results.data_handler.add_data(
         data=Data(
           name="laser_field_y_spectrum",
-          data=[[[w[i], w[i] * globals.HA_TO_EV], field_y_fft[i]] for i in range(len(w))],
+          data=[[[w[i], w[i] * HA_TO_EV], field_y_fft[i]] for i in range(len(w))],
         )
       )
     if field_z_fft is not None:
       analysis_results.data_handler.add_data(
         data=Data(
           name="laser_field_z_spectrum",
-          data=[[[w[i], w[i] * globals.HA_TO_EV], field_z_fft[i]] for i in range(len(w))],
+          data=[[[w[i], w[i] * HA_TO_EV], field_z_fft[i]] for i in range(len(w))],
         )
       )
 

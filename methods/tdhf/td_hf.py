@@ -24,18 +24,18 @@ from rich.progress import (
     TimeRemainingColumn,
 )
 
-# TODO dont use sys path hack
 from pathlib import Path
 import sys
+from config.globals import PROJECT_ROOT, AU_TO_FS
 
-sys.path.append(str(Path(__file__).resolve().parents[2]))
+sys.path.append(str(PROJECT_ROOT))
 from modules import propagators  # import the module
 #from settings import Cfg
 #from visualization.threejs_dm import visualize_density_threejs
 from config.input_config import InputConfig
 from methods.shared.pulse import Pulse
 from methods.shared.calculable import Calculable
-import methods.shared.globals as globals
+import methods.shared.runtime_globals as runtime_globals
 
 # from TDHF_Proto.modules import propagators
 # from TDHF_Proto.methods.tdhf import tdhf_config
@@ -179,7 +179,7 @@ def dm_differential_eq_from_EOM(t, dm, mean_field, DFT, *args, **kwargs):
   #   DFT=DFT
   # )
   
-  fock = globals.get_variable("fock_matrix", error_if_missing=True)
+  fock = runtime_globals.get_variable("fock_matrix", error_if_missing=True)
 
   if fock is None:
     if len(args) > 0:
@@ -307,7 +307,7 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
         -1.0 * np.einsum("ij,ij->", _dipole_operator_mo[2, :, :], dm0),
       ]
     )
-    globals.set_variable("dipole_operator", dipoles_operator)
+    runtime_globals.set_variable("dipole_operator", dipoles_operator)
     # globals.dipole_operator = dipoles_operator
 
   # DEF TIME ARRAY
@@ -318,7 +318,7 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
   
   t_start = float(time[0]) if len(time) else 0.0
   t_end = float(time[-1]) if len(time) else 0.0
-  t_end_fs = t_end * globals.AU_TO_FS
+  t_end_fs = t_end * AU_TO_FS
 
   with generate_progress_bar_object(time_units="fs", bar_width=30) as progress:
     task = progress.add_task(
@@ -327,7 +327,7 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
       t=fmt_compact2(t_start),
       t_start=fmt_compact2(t_start),
       t_end=fmt_compact2(t_end),
-      t_fs=fmt_compact2(t_start * globals.AU_TO_FS),
+      t_fs=fmt_compact2(t_start * AU_TO_FS),
       t_end_fs=fmt_compact2(t_end_fs),
       cubes="",  # Initialize cubes field
     )
@@ -378,7 +378,7 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
     dm0_ao = mo_to_ao_dm(mean_field, dm0)
 
     # allocat fock matrix space
-    globals.set_variable("fock_matrix", np.zeros_like(hcore, dtype="complex"))
+    runtime_globals.set_variable("fock_matrix", np.zeros_like(hcore, dtype="complex"))
 
     for t_idx, t in enumerate(time):
       
@@ -388,25 +388,25 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
         if ic.save:
           status = ic.cubefile_generator.get_status()
           cube_status = f" .cube-written={status['written']}/{status['total']}"
-        progress.update(task, t_fs=fmt_compact2(t * globals.AU_TO_FS, strip_trailing=False), cubes=cube_status)
+        progress.update(task, t_fs=fmt_compact2(t * AU_TO_FS, strip_trailing=False), cubes=cube_status)
       progress.advance(task)
       # PROPAGATE DM
       if ic.propagation_type == "magnus":
         dm, t, fock = propagator.advance()
-        globals.get_variable("fock_matrix")[:] = fock  # update global fock matrix
+        runtime_globals.get_variable("fock_matrix")[:] = fock  # update global fock matrix
       else:
         dm, t = propagator.advance()
         fock = update_fock(
           hcore=hcore,
           eri_mo=eri_mo,
           dm=dm,
-          dipole_operator=globals.get_variable("dipole_operator"),
+          dipole_operator=runtime_globals.get_variable("dipole_operator"),
           laser_pulses=ic.pulses,
           mean_field=mean_field,
           t=t,
           DFT=DFT
         )
-        globals.get_variable("fock_matrix")[:] = fock  # update global fock matrix
+        runtime_globals.get_variable("fock_matrix")[:] = fock  # update global fock matrix
 
       #### SAVE CUBEFILES ####
       if ic.save and t_idx % ic.frames_interval == 0:
@@ -418,8 +418,8 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
       
       def calc_induced_dipole_along_axis(axis: str) -> float:
         axis_map = {"x": 0, "y": 1, "z": 2}
-        dipole_along_axis = -1.0 * np.einsum("ij,ij->", globals.get_variable("dipole_operator").operator.mo_matrix[axis_map[axis], :, :], np.real(dm))
-        induced_dipole_along_axis = dipole_along_axis - globals.get_variable("dipole_operator").init_values[axis_map[axis]]
+        dipole_along_axis = -1.0 * np.einsum("ij,ij->", runtime_globals.get_variable("dipole_operator").operator.mo_matrix[axis_map[axis], :, :], np.real(dm))
+        induced_dipole_along_axis = dipole_along_axis - runtime_globals.get_variable("dipole_operator").init_values[axis_map[axis]]
         return induced_dipole_along_axis
       
       for calculable in ic.calculables:

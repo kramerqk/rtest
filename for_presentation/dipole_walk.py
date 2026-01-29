@@ -1,5 +1,6 @@
 # load ./run0_induced_dipole_z.npy
 # import progress bar lib
+import sys
 import tqdm
 import os
 import multiprocessing as mp
@@ -7,11 +8,14 @@ import matplotlib
 matplotlib.use('Agg')  # Use non-interactive backend for speed
 import matplotlib.pyplot as plt
 import numpy as np
+from config.globals import PROJECT_ROOT, FOR_PRESENTATION_DIR, IMAGES_DIR, AU_TO_FS
+
+# Add project root to Python path
+sys.path.insert(0, str(PROJECT_ROOT))
 
 def time_to_fs(time_au: float) -> float:
     """Convert time from atomic units to femtoseconds."""
-    au_to_fs = 0.02418884254  # 1 atomic unit of time in femtoseconds
-    return time_au * au_to_fs
+    return time_au * AU_TO_FS
 
 def find_next_available_dirname(base_path: str, prefix: str) -> str:
     """Find the next available directory name with a given prefix."""
@@ -23,13 +27,13 @@ def find_next_available_dirname(base_path: str, prefix: str) -> str:
             return full_path
         index += 1
 
-data = np.load("out/from_thingy/run0_induced_dipole_x.npy")
+data = np.load(FOR_PRESENTATION_DIR / "run0_induced_dipole_x.npy")
 
 # Pre-compute time conversion once
 times_fs = time_to_fs(data[:, 0])
 
 # create an image every 5 time steps and save in ./images/dipole_z_step_<step>.png
-output_dir = find_next_available_dirname("out/images", "dipole_x")
+output_dir = find_next_available_dirname(str(IMAGES_DIR), "dipole_x")
 os.makedirs(output_dir, exist_ok=True)
 
 def create_plot(args):

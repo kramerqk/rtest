@@ -1,10 +1,4 @@
 import sys
-from pathlib import Path
-
-# Add project root to Python path
-project_root = Path(__file__).resolve().parent.parent.parent
-sys.path.insert(0, str(project_root))
-
 import tqdm
 import os
 import multiprocessing as mp
@@ -12,11 +6,14 @@ import matplotlib
 matplotlib.use('Agg')  # Use non-interactive backend for speed
 import matplotlib.pyplot as plt
 import numpy as np
+from config.globals import PROJECT_ROOT, FOR_PRESENTATION_DIR, IMAGES_DIR, AU_TO_FS
+
+# Add project root to Python path
+sys.path.insert(0, str(PROJECT_ROOT))
 
 def time_to_fs(time_au: float) -> float:
     """Convert time from atomic units to femtoseconds."""
-    au_to_fs = 0.02418884254  # 1 atomic unit of time in femtoseconds
-    return time_au * au_to_fs
+    return time_au * AU_TO_FS
 
 def find_next_available_dirname(base_path: str, prefix: str) -> str:
     """Find the next available directory name with a given prefix."""
@@ -81,15 +78,14 @@ def create_pointwise_plot(args):
     plt.close(fig)
 
 # Get input directory from user or use default
-import sys
 if len(sys.argv) > 1:
     input_dir = sys.argv[1]
 else:
     # Default to most recent dipole_x_extrap folder
-    base_path = "out/images"
+    base_path = str(IMAGES_DIR)
     extrap_folders = [d for d in os.listdir(base_path) if d.startswith("dipole_x_extrap_")]
     if not extrap_folders:
-        print("No dipole_x_extrap folders found in out/images/")
+        print(f"No dipole_x_extrap folders found in {base_path}")
         sys.exit(1)
     # Sort by the number suffix to get most recent
     extrap_folders.sort(key=lambda x: int(x.split('_')[-1]))
@@ -115,7 +111,7 @@ else:
     pointwise_errors = np.full_like(errors, np.nan)
 
 # Load the original dipole data to get timestamps
-data = np.load("out/from_thingy/run0_induced_dipole_x.npy")
+data = np.load(FOR_PRESENTATION_DIR / "run0_induced_dipole_x.npy")
 times_au = data[:, 0]
 
 # Get times corresponding to the error data (every 5 steps)
