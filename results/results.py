@@ -3,7 +3,7 @@ from typing import List
 from matplotlib import pyplot as plt
 import numpy as np
 from config.input_config import InputConfig
-from config.globals import get_results_path, get_figures_path
+from config.globals import get_data_path, get_figures_path
 from methods.shared.results import AnalysisResults, SimulationResults
 import os
 
@@ -21,7 +21,7 @@ def save_results(analysis_results: AnalysisResults, sim_results: List[Simulation
     import logging
 
     logger = logging.getLogger("RESULTS_SAVER")
-    output_dir = str(get_results_path(ic.run_id))
+    output_dir = str(get_data_path(ic.run_id))
     os.makedirs(output_dir, exist_ok=True)
 
     # save numpy arrays

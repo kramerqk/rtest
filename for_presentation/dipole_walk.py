@@ -8,7 +8,7 @@ import matplotlib
 matplotlib.use('Agg')  # Use non-interactive backend for speed
 import matplotlib.pyplot as plt
 import numpy as np
-from config.globals import PROJECT_ROOT, FOR_PRESENTATION_DIR, IMAGES_DIR, AU_TO_FS
+from config.globals import PROJECT_ROOT, FOR_PRESENTATION_DIR, FOR_PRESENTATION_IMAGES_DIR, AU_TO_FS
 
 # Add project root to Python path
 sys.path.insert(0, str(PROJECT_ROOT))
@@ -33,7 +33,7 @@ data = np.load(FOR_PRESENTATION_DIR / "run0_induced_dipole_x.npy")
 times_fs = time_to_fs(data[:, 0])
 
 # create an image every 5 time steps and save in ./images/dipole_z_step_<step>.png
-output_dir = find_next_available_dirname(str(IMAGES_DIR), "dipole_x")
+output_dir = find_next_available_dirname(str(FOR_PRESENTATION_IMAGES_DIR), "dipole_x")
 os.makedirs(output_dir, exist_ok=True)
 
 def create_plot(args):

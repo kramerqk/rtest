@@ -5,7 +5,7 @@ import threading
 from queue import Queue, Empty
 import os
 import re
-from config.globals import get_output_path
+from config.globals import get_cubefile_output_path
 
 
 class CubefileGenerator:
@@ -39,7 +39,7 @@ class CubefileGenerator:
     if self.run_id is None:
       raise ValueError("run_id must be provided to CubefileGenerator")
     
-    return str(get_output_path(self.run_id))
+    return str(get_cubefile_output_path(self.run_id))
 
   def _init_workers(self):
     """Initialize the worker threads"""

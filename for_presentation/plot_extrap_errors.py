@@ -6,7 +6,7 @@ import matplotlib
 matplotlib.use('Agg')  # Use non-interactive backend for speed
 import matplotlib.pyplot as plt
 import numpy as np
-from config.globals import PROJECT_ROOT, FOR_PRESENTATION_DIR, IMAGES_DIR, AU_TO_FS
+from config.globals import PROJECT_ROOT, FOR_PRESENTATION_DIR, FOR_PRESENTATION_IMAGES_DIR, AU_TO_FS
 
 # Add project root to Python path
 sys.path.insert(0, str(PROJECT_ROOT))
@@ -82,7 +82,7 @@ if len(sys.argv) > 1:
     input_dir = sys.argv[1]
 else:
     # Default to most recent dipole_x_extrap folder
-    base_path = str(IMAGES_DIR)
+    base_path = str(FOR_PRESENTATION_IMAGES_DIR)
     extrap_folders = [d for d in os.listdir(base_path) if d.startswith("dipole_x_extrap_")]
     if not extrap_folders:
         print(f"No dipole_x_extrap folders found in {base_path}")

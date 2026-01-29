@@ -1,3 +1,4 @@
+# ignore Python cache files, virtual environments, build files, and system files
 **/__pycache__
 **/venv
 **/build
@@ -18,20 +19,20 @@ cubefile_meta.json
 #ignore input.yaml
 input.yaml
 
+# ignore input[number].yaml
+input[0-9]*.yaml
+
 # ignore venv
 .venv/
 
 # ignore Code explanation
 code_explanation.md
 
-# ignore any folders in /out, not files, EXCEPT /out/from_thingy/
+# ignore any folders in /out, not files
 out/*/
-!out/from_thingy/
 
-# ignore any folders in /output, not files
-output/*/
+# ignore any folders in /cubefile, not files
+cubefile/*/
 
-# ignore input[number].yaml
-input[0-9]*.yaml
-
+# ignore localtesting
 localtesting

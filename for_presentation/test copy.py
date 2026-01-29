@@ -3,12 +3,12 @@
 
 import sys
 import os
-from config.globals import PROJECT_ROOT, IMAGES_DIR
+from config.globals import PROJECT_ROOT, FOR_PRESENTATION_IMAGES_DIR
 
 # Add project root to Python path
 sys.path.insert(0, str(PROJECT_ROOT))
 
-input_dir = str(IMAGES_DIR)
+input_dir = str(FOR_PRESENTATION_IMAGES_DIR)
 files = os.listdir(input_dir)
 dipole_files = [f for f in files if f.startswith("dipole_z_step_") and f.endswith(".png")]
 

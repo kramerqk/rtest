@@ -7,7 +7,7 @@ matplotlib.use('Agg')  # Use non-interactive backend for speed
 import matplotlib.pyplot as plt
 import numpy as np
 from methods.shared.extrapolate import damped_cos_multimode_extrapolate_shared_gamma
-from config.globals import PROJECT_ROOT, FOR_PRESENTATION_DIR, IMAGES_DIR, AU_TO_FS
+from config.globals import PROJECT_ROOT, FOR_PRESENTATION_DIR, FOR_PRESENTATION_IMAGES_DIR, AU_TO_FS
 
 # Add project root to Python path
 sys.path.insert(0, str(PROJECT_ROOT))
@@ -160,7 +160,7 @@ full_data_range = np.max(dipole_values) - np.min(dipole_values)
 dt = times_au[1] - times_au[0] if len(times_au) > 1 else 0.1
 
 # Create output directory
-output_dir = find_next_available_dirname(str(IMAGES_DIR), "dipole_x_extrap")
+output_dir = find_next_available_dirname(str(FOR_PRESENTATION_IMAGES_DIR), "dipole_x_extrap")
 os.makedirs(output_dir, exist_ok=True)
 
 # Prepare arguments for parallel processing (every 5 time steps)
