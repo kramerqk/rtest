@@ -72,6 +72,12 @@ python main.py
    - Generated plots and figures
    - Cube files for visualization
 
+5. **Visualize results** (if cubefile-generation was enabled in `input.yaml`):
+```bash
+python3 -m http.server
+```
+Then open http://localhost:8000 in your browser to view the 3D molecular visualization (automatically loads the latest run with cube files)
+
 ## Configuration
 The simulation is configured via `input.yaml`. Key options include:
 - **Simulation method**: Choose between Hartree-Fock (`hf`) or DFT (`dft`, `dft_not_von_neumann`)
