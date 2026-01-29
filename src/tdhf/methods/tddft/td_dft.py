@@ -9,9 +9,9 @@ from pyscf import dft
 from pyscf import gto
 from pyscf import tdscf
 
-from config.globals import HA_TO_EV, SPEED_OF_LIGHT
-from modules import propagators
-from cubefile.cubefile_generator import CubefileGenerator
+from tdhf.config.globals import HA_TO_EV, SPEED_OF_LIGHT
+from tdhf.modules import propagators
+from tdhf.cubefile.cubefile_generator import CubefileGenerator
 
 
 class Operator:
@@ -92,7 +92,8 @@ def td_dft_simulation(input_config):
 
   # Build molecule from input config
   mol = gto.Mole()
-  mol.verbose = input_config.verbosity
+  from tdhf.utils.custom_logging import get_pyscf_verbosity
+  mol.verbose = get_pyscf_verbosity(input_config.log_level)
   mol.atom = input_config.molecule
   mol.basis = input_config.basis
   mol.build()
@@ -100,7 +101,7 @@ def td_dft_simulation(input_config):
   # Initialize mean field (RKS - Restricted Kohn-Sham)
   mean_field = dft.RKS(mol)
   mean_field.xc = "lda,vwn"  # Local Density Approximation
-  mean_field.verbose = input_config.verbosity
+  mean_field.verbose = get_pyscf_verbosity(input_config.log_level)
   mean_field.kernel()
 
 

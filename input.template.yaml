@@ -35,10 +35,13 @@ simulation:
 
   method: "hf"
 
-  # Verbosity level (optional, default: 0).
+  # Logging level (optional, default: "INFO").
   # Allowed values:
-  #   * Integer in the range [0, 5].
-  verbosity: 2
+  #   * "WARNING" : Only show errors and warnings (quietest)
+  #   * "INFO"    : Show key information and progress (recommended for normal use)
+  #   * "VERBOSE" : Show detailed output including timestep progress
+  #   * "DEBUG"   : Show all debugging information (most verbose)
+  log_level: "VERBOSE"
 
 
 ###################################

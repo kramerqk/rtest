@@ -5,7 +5,7 @@ import threading
 from queue import Queue, Empty
 import os
 import re
-from config.globals import get_cubefile_output_path
+from tdhf.config.globals import get_cubefile_output_path
 
 
 class CubefileGenerator:

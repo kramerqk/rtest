@@ -1,11 +1,11 @@
 from typing import List
 import numpy as np
-from config.input_config import InputConfig
-from config.globals import HA_TO_EV, SPEED_OF_LIGHT
-from methods.shared.results import SimulationResults, AnalysisResults
+from tdhf.config.input_config import InputConfig
+from tdhf.config.globals import HA_TO_EV, SPEED_OF_LIGHT
+from tdhf.methods.shared.results import SimulationResults, AnalysisResults
 from scipy.fft import fft, fftfreq
-from methods.shared.data import Data, DataHandler
-from methods.shared.extrapolate import damped_cos_multimode_extrapolate_shared_gamma
+from tdhf.methods.shared.data import Data, DataHandler
+from tdhf.methods.shared.extrapolate import damped_cos_multimode_extrapolate_shared_gamma
 
 
 def _calculate_absorption_spectrum(ic: InputConfig, sim_results: List[SimulationResults]) -> tuple[np.ndarray, np.ndarray]:

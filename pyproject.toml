@@ -16,6 +16,17 @@ dependencies = [
 readme = "README.md"
 # TODO: add licence
 
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+tdhf = [
+  "definitions/*.yaml",
+  "definitions/**/*.json",
+  "modules/*.yaml",
+  "modules/*.txt",
+]
+
 [tool.ruff]
 line-length = 100
 indent-width = 2

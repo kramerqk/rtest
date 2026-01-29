@@ -2,9 +2,9 @@ import logging
 from typing import List
 from matplotlib import pyplot as plt
 import numpy as np
-from config.input_config import InputConfig
-from config.globals import get_data_path, get_figures_path
-from methods.shared.results import AnalysisResults, SimulationResults
+from tdhf.config.input_config import InputConfig
+from tdhf.config.globals import get_data_path, get_figures_path
+from tdhf.methods.shared.results import AnalysisResults, SimulationResults
 import os
 
 def save_results(analysis_results: AnalysisResults, sim_results: List[SimulationResults], ic: InputConfig) -> None:
@@ -26,6 +26,8 @@ def save_results(analysis_results: AnalysisResults, sim_results: List[Simulation
 
     # save numpy arrays
     
+    data_saved = []
+    
     for a in ["x", "y", "z"]:
         for r, sim_result in enumerate(sim_results):
             induced_dipole_r = sim_result.data_handler.get_data("induced_dipole_" + a, error_if_missing=False)
@@ -33,7 +35,8 @@ def save_results(analysis_results: AnalysisResults, sim_results: List[Simulation
                 fname = f"{sim_result.input_config.run_id}_run{r}_induced_dipole_{a}.npy"
                 np.save(os.path.join(output_dir, fname),
                         induced_dipole_r)
-                logger.info(f"Saved induced dipole data for {a}-direction to {output_dir}/{fname}")
+                # logger.info(f"Saved induced dipole data for {a}-direction to {output_dir}/{fname}")
+                data_saved.append(fname)
                 
     # save trace of density matrix if available
     for r, sim_result in enumerate(sim_results):
@@ -42,7 +45,11 @@ def save_results(analysis_results: AnalysisResults, sim_results: List[Simulation
             fname = f"{sim_result.input_config.run_id}_run{r}_trace_density_matrix.npy"
             np.save(os.path.join(output_dir, fname),
                     trace_density_matrix)
-            logger.info(f"Saved trace of density matrix to {output_dir}/{fname}")
+            # logger.info(f"Saved trace of density matrix to {output_dir}/{fname}")
+            data_saved.append(fname)
+
+    logger.info(f"Saved data to {output_dir}: {data_saved}")
+    
 def save_figure(fig: plt.Figure, ic: InputConfig, filename: str, dpi=1000) -> None:
     """
     Save a matplotlib figure to disk.

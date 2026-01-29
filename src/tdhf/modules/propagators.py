@@ -1,4 +1,4 @@
-from modules.butcher_tableau import ButcherTableau
+from tdhf.modules.butcher_tableau import ButcherTableau
 import numpy as np
 from math import isnan, isinf
 from scipy.linalg import expm, norm

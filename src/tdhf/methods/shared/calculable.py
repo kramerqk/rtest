@@ -3,7 +3,7 @@ from typing import List, Literal
 import numpy as np
 import logging
 
-from methods.shared.data import DataHandler, Data
+from tdhf.methods.shared.data import DataHandler, Data
 # 1. Get Logger
 logger = logging.getLogger("OBSERVABLE")
 

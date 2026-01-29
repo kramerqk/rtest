@@ -9,12 +9,12 @@ from pyscf import gto, scf
 import matplotlib.pyplot as plt
 from scipy.fft import fft, fftfreq
 
-from methods.shared.data import DataHandler
-from methods.shared.progress import generate_progress_bar_object, fmt_compact2
-from methods.shared.results import SimulationResults
-from modules.propagators import RungeKutta, AdaptiveTimestepRungeKutta, MagnusSCF
-from cubefile.cubefile_generator import CubefileGenerator
-from cubefile.molecule_writer import *
+from tdhf.methods.shared.data import DataHandler
+from tdhf.methods.shared.progress import generate_progress_bar_object, fmt_compact2
+from tdhf.methods.shared.results import SimulationResults
+from tdhf.modules.propagators import RungeKutta, AdaptiveTimestepRungeKutta, MagnusSCF
+from tdhf.cubefile.cubefile_generator import CubefileGenerator
+from tdhf.cubefile.molecule_writer import *
 from rich.progress import (
     Progress,
     SpinnerColumn,
@@ -26,16 +26,16 @@ from rich.progress import (
 
 from pathlib import Path
 import sys
-from config.globals import PROJECT_ROOT, AU_TO_FS
+from tdhf.config.globals import PROJECT_ROOT, AU_TO_FS
 
 sys.path.append(str(PROJECT_ROOT))
-from modules import propagators  # import the module
+from tdhf.modules import propagators  # import the module
 #from settings import Cfg
 #from visualization.threejs_dm import visualize_density_threejs
-from config.input_config import InputConfig
-from methods.shared.pulse import Pulse
-from methods.shared.calculable import Calculable
-import methods.shared.runtime_globals as runtime_globals
+from tdhf.config.input_config import InputConfig
+from tdhf.methods.shared.pulse import Pulse
+from tdhf.methods.shared.calculable import Calculable
+import tdhf.methods.shared.runtime_globals as runtime_globals
 
 # from TDHF_Proto.modules import propagators
 # from TDHF_Proto.methods.tdhf import tdhf_config
@@ -224,7 +224,8 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
   # DEFINE MOLECULE
 
   mol = gto.Mole()  # NOTE: Gaussian Type Orbitals
-  mol.verbose = ic.verbosity # was 5
+  from tdhf.utils.custom_logging import get_pyscf_verbosity
+  mol.verbose = get_pyscf_verbosity(ic.log_level)
   mol.atom = ic.molecule  # geometry of molecule
   mol.basis = ic.basis  # basis set
   mol.build()  # build molecular orbital basis
@@ -235,7 +236,7 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
   # CALCULATE DM0 USING RHF
 
   mean_field = scf.RHF(mol)
-  mean_field.verbose = ic.verbosity # was 5
+  mean_field.verbose = get_pyscf_verbosity(ic.log_level)
   mean_field.kernel()  # calculate orbitals using Restricted Hartree-Fock (time independant)
 
   dm0 = np.diag(
@@ -418,7 +419,7 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
       
       def calc_induced_dipole_along_axis(axis: str) -> float:
         axis_map = {"x": 0, "y": 1, "z": 2}
-        dipole_along_axis = -1.0 * np.einsum("ij,ij->", runtime_globals.get_variable("dipole_operator").operator.mo_matrix[axis_map[axis], :, :], np.real(dm))
+        dipole_along_axis = -1.0 * np.einsum("ij,ij->", runtime_globals.get_variable("dipole_operator").operator.mo_matrix[axis_map[axis], :, :], np.real(dm)) # TODO why np.real?
         induced_dipole_along_axis = dipole_along_axis - runtime_globals.get_variable("dipole_operator").init_values[axis_map[axis]]
         return induced_dipole_along_axis
       
@@ -513,7 +514,7 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
       #######benchmarks
 
       # output the deviation of the trace from the expected number of electrons
-      trace_dm = np.trace(dm).real
+      trace_dm = np.trace(dm).real  # TODO why np.real?
       N_electrons = np.trace(dm0).real  # Expected value (number of electrons)
       trace_deviation = trace_dm - N_electrons
       results.data_handler.add_data_point(
@@ -529,7 +530,7 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
       if get_energy:
         # energy = np.einsum("ij,ji->", fock, dm).real maybve also work?
         energy = 0.5 * np.trace(hcore @ dm + fock @ dm) + mean_field.energy_nuc()
-        if ic.verbosity > 0:
+        if ic.log_level in ["VERBOSE", "DEBUG"]:
           # logger.debug_extra(
           #    "-> Time - %.3f - Field - %.3f - Dipole - %.3f - Energy - %.3f"
           #    .format(t, observable_values[-1][2], observable_values[-1][1], energy)
@@ -570,7 +571,7 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
               f"  Energy : {energy_str} a.u.",
             ]
           )
-          logger.debug_extra(msg)
+          # logger.debug_extra(msg)
           # logger.debug_extra(
           #   f"-> Time - {t:.3f} a.u. - Field - {pulse_history_last} a.u. - Dipoles x, y, z - "
           #   f"{dipoles_str} a.u. - Energy - {energy:.3f} a.u."

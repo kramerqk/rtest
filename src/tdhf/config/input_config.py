@@ -1,9 +1,9 @@
 import yaml
 
-from config.config_schema import InputConfigModel
-from methods.shared.pulse import Pulse
-from methods.shared.calculable import Calculable
-from cubefile.cubefile_generator import CubefileGenerator
+from tdhf.config.config_schema import InputConfigModel
+from tdhf.methods.shared.pulse import Pulse
+from tdhf.methods.shared.calculable import Calculable
+from tdhf.cubefile.cubefile_generator import CubefileGenerator
 import uuid
 from datetime import datetime
 # from config.reference_molecules import reference_molecules
@@ -14,7 +14,7 @@ logger = logging.getLogger("INPUT_CONFIG")
 
 class InputConfig:
   simulation_method: str | None
-  verbosity: int | None
+  log_level: str | None
   molecule: str | None
   basis: str | None
   dt: float | None
@@ -43,7 +43,7 @@ class InputConfig:
     # Initialize attributes with empty values to avoid attribute errors
     # These will be populated in load() (if needed)
     self.simulation_method = None
-    self.verbosity = None
+    self.log_level = None
     self.molecule = None
     self.basis = None
     self.dt = None
@@ -94,7 +94,7 @@ class InputConfig:
     
     # -- Simulation --
     self.simulation_method = model.simulation.method
-    self.verbosity = model.simulation.verbosity
+    self.log_level = model.simulation.log_level
 
     # -- System --
     if model.system.reference_molecule is not None:
@@ -269,7 +269,9 @@ class InputConfig:
     """
     Get the reference molecule string from "definitions/reference_molecules.yaml".
     """
-    with open("definitions/reference_molecules.yaml", "r") as f:
+    from importlib.resources import files
+    reference_molecules_yaml = files('tdhf.definitions').joinpath('reference_molecules.yaml')
+    with reference_molecules_yaml.open('r') as f:
       reference_molecules = yaml.safe_load(f)
     if ref_molecule_name in reference_molecules:
       return reference_molecules[ref_molecule_name]

@@ -1,12 +1,15 @@
 import yaml
-from helpers.fraction_loader import get_fraction_loader
+from importlib.resources import files
+from tdhf.helpers.fraction_loader import get_fraction_loader
 
 MATH_EPS = 1e-14
 class ButcherTableau:
   def __init__(self, method):
     self.method = method
 
-    with open("modules/butcher_tableaus.yaml", "r") as f:
+    # Access package data file using importlib.resources
+    butcher_tableaus_yaml = files('tdhf.modules').joinpath('butcher_tableaus.yaml')
+    with butcher_tableaus_yaml.open('r') as f:
       yaml_loader = get_fraction_loader()
       data = yaml.load(f, Loader=yaml_loader)
 

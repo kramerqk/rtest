@@ -2,17 +2,17 @@
 from typing import List, Optional, Tuple
 import matplotlib.pyplot as plt
 import math
-import methods.shared.runtime_globals as runtime_globals
-from config.globals import AU_TO_FS, HA_TO_EV
-from config.input_config import InputConfig
-import methods.shared.data as Data
+import tdhf.methods.shared.runtime_globals as runtime_globals
+from tdhf.config.globals import AU_TO_FS, HA_TO_EV
+from tdhf.config.input_config import InputConfig
+import tdhf.methods.shared.data as Data
 import logging
 # 1. Get Logger
 logger = logging.getLogger("Plotter")
 
-from methods.shared.pulse import Pulse
-from methods.shared.results import AnalysisResults
-from methods.tdhf.td_hf import SimulationResults
+from tdhf.methods.shared.pulse import Pulse
+from tdhf.methods.shared.results import AnalysisResults
+from tdhf.methods.tdhf.td_hf import SimulationResults
 
 # units_dict = {
 #     "AU": "a.u.",
@@ -269,20 +269,21 @@ def plot_results(
       (dipole subplots share x-axis and use the same y-limits)
     - Individual laser pulses (if present) and overall laser field
   """
-  print("Plotting results...")
-  print(f"plot_data_list has {len(plot_data_list)} items.")
-  print(f"plot_data_list: {[plot_data.data.name for plot_data in plot_data_list]}")
 
   if not plot_data_list:
-    print("No plot data to plot.")
+    logger.info("No data to plot.")
     return
 
   def _to_xy(d: Data.Data) -> Tuple[list, list]:
+    """Extract x,y from Data. For FFT spectra, converts complex values to magnitude."""
     pts = d.get_data()
     if not pts:
       return [], []
     x = [p[0] for p in pts]
     y = [p[1] for p in pts]
+    # FFT results are complex; for spectral plots we want magnitude
+    if len(y) > 0 and isinstance(y[0], complex):
+      y = [abs(yi) for yi in y]
     return x, y
 
   def _add_time_fs_secondary_xaxis_under_primary(
@@ -386,7 +387,7 @@ def plot_results(
   extrapolated_rows = len(extrapolated_dipole_pds)
 
   if left_rows == 0 and right_rows == 0 and extrapolated_rows == 0:
-    print("Nothing to plot.")
+    logger.info("No data to plot.")
     return
 
   ncols = 3 if extrapolated_rows > 0 else (2 if right_rows > 0 else 1)

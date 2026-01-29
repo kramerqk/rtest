@@ -52,6 +52,9 @@ from __future__ import annotations
 # This enables forward references (f.e., referring to a class before it is defined) 
 # and reduces runtime overhead from evaluating annotations.
 
+from importlib.resources import files
+import tdhf.definitions
+
 from typing import List, Optional, Literal, Dict, Set
 
 import warnings
@@ -69,16 +72,12 @@ class SimulationConfig(BaseModel):
     # Required, one of "hf", "dft", or "dft_not_von_neumann"
     method: Literal["hf", "dft", "dft_not_von_neumann"]
 
-    # Verbosity, default 0, constrained to [0, 5]
-    verbosity: int = 0
-
-    @field_validator("verbosity")
-    @classmethod
-    def check_verbosity_range(cls, v: int) -> int:
-        if not (0 <= v <= 5):
-            raise ValueError("verbosity must be between 0 and 5")
-        return v
-
+    # Log level for simulation output
+    # WARNING: Only errors and warnings
+    # INFO: Standard output with key information
+    # VERBOSE: Detailed output including timestep progress
+    # DEBUG: Full debugging information
+    log_level: Literal["WARNING", "INFO", "VERBOSE", "DEBUG"] = "INFO"
 
 # ---------- SYSTEM ----------
 
@@ -455,13 +454,16 @@ class InputConfigModel(BaseModel):
         # Check if reference_molecule exists in reference_molecules.yaml (if given)
         # This is done here because it requires loading an external file
         if self.system.reference_molecule is not None:
-            path_to_reference_molecules = "definitions/reference_molecules.yaml"
-            with open(path_to_reference_molecules, "r") as f:
+            yaml_filename = 'reference_molecules.yaml'
+            reference_molecules_yaml = files(tdhf.definitions).joinpath(yaml_filename)
+            
+            with reference_molecules_yaml.open('r') as f:
                 reference_molecules = yaml.safe_load(f)
             if self.system.reference_molecule not in reference_molecules:
                 raise ValueError(
                     f"No default coordinates for reference molecule '{self.system.reference_molecule}' "
-                    f"found in '{path_to_reference_molecules}'."
+                    f"found in '{tdhf.definitions.__name__}/{yaml_filename}'. "
+                    f"Available molecules: {list(reference_molecules.keys())}"
                 )
 
         # warning if calculation times/intervals lie outside of timeframe

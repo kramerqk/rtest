@@ -5,7 +5,7 @@ from pathlib import Path
 import json
 
 # -- Project root directory
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
 # -- Physical constants
 AU_TO_FS = 0.024188843265864  # https://en.wikipedia.org/wiki/Atomic_units
