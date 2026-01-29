@@ -2,6 +2,7 @@
 Global configuration for paths and constants used throughout the project.
 """
 from pathlib import Path
+import json
 
 # -- Project root directory
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -44,3 +45,20 @@ def get_figures_path(run_id: str) -> Path:
     figures_dir = _OUT_DIR / run_id / "figures"
     figures_dir.mkdir(parents=True, exist_ok=True)
     return figures_dir
+
+def write_js_config() -> None:
+    """
+    Generate JavaScript config file from Python globals.
+    This ensures JavaScript visualization uses the same paths as Python.
+    Called automatically at simulation start.
+    """
+    config = {
+        "outDir": str(_OUT_DIR.relative_to(PROJECT_ROOT)),
+        "cubefilesDir": str(_CUBEFILES_DIR.relative_to(PROJECT_ROOT))
+    }
+    
+    config_path = PROJECT_ROOT / "web" / "config.js"
+    with open(config_path, "w") as f:
+        f.write("// Auto-generated from config/globals.py - DO NOT EDIT MANUALLY\n")
+        f.write("// This file is regenerated on each simulation run\n")
+        f.write(f"export const CONFIG = {json.dumps(config, indent=2)};\n")

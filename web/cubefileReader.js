@@ -1,10 +1,12 @@
+import { CONFIG } from './config.js';
+
 // Helper function to find the latest run directory by datetime run_id
 async function findLatestRun() {
   try {
-    // Fetch the list of directories in output folder
-    const response = await fetch('../output/');
+    // Fetch the list of directories in cubefiles folder
+    const response = await fetch(`../${CONFIG.cubefilesDir}/`);
     if (!response.ok) {
-      throw new Error("Failed to access output folder");
+      throw new Error("Failed to access cubefiles folder");
     }
     
     const html = await response.text();
@@ -25,7 +27,7 @@ async function findLatestRun() {
     }
     
     if (runIds.length === 0) {
-      throw new Error("No run directories found in output folder. Please run a simulation first.");
+      throw new Error("No run directories found in cubefiles folder: " + `../${CONFIG.cubefilesDir}/` + ". Please run a simulation first.");
     }
     
     // Sort by datetime string (lexicographic sort works for YYYYMMDD_HHMMSS format)
@@ -44,11 +46,11 @@ export async function readMetadata(runId = null) {
   try {
     let metadataPath;
     if (runId !== null) {
-      metadataPath = `../output/${runId}/cubefile_meta.json`;
+      metadataPath = `../${CONFIG.cubefilesDir}/${runId}/cubefile_meta.json`;
     } else {
       // Find the latest run directory
       runId = await findLatestRun();
-      metadataPath = `../output/${runId}/cubefile_meta.json`;
+      metadataPath = `../${CONFIG.cubefilesDir}/${runId}/cubefile_meta.json`;
     }
     
     const response = await fetch(metadataPath);
@@ -100,7 +102,7 @@ export async function readAllCubefiles(timesteps, nx, ny, nz, filename, runId = 
   // dataArray[timestep][xCoord][yCoord][zCoord]
   // Extraction logic based on the cubefile format
   for (let t = 0; t < timesteps; t++) {
-    const cubefilePath = `../output/${runId}/${filename}${t}.cube`;
+    const cubefilePath = `../${CONFIG.cubefilesDir}/${runId}/${filename}${t}.cube`;
     const numbers = await readCubefile(cubefilePath);
 
     dataArray[t] = new Float32Array(nx * ny * nz);

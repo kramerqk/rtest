@@ -12,6 +12,7 @@ import {
 /* ===================================
     MY IMPORTS
 ====================================*/
+import { CONFIG } from './config.js';
 import {
   readMetadata,
   readAllCubefiles,
@@ -165,7 +166,7 @@ class Molecule {
 // This will use the run folder determined by readMetadata
 async function loadAndDisplayMolecule() {
   const meta = await readMetadata();
-  const molPath = `../output/${meta.runId}/mol.xyz`;
+  const molPath = `../${CONFIG.cubefilesDir}/${meta.runId}/mol.xyz`;
   
   Molecule.fromXYZ(molPath).then(mol => {
     const center = mol.getCenter();

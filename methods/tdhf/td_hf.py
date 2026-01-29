@@ -13,8 +13,8 @@ from methods.shared.data import DataHandler
 from methods.shared.progress import generate_progress_bar_object, fmt_compact2
 from methods.shared.results import SimulationResults
 from modules.propagators import RungeKutta, AdaptiveTimestepRungeKutta, MagnusSCF
-from output.cubefile_generator import CubefileGenerator
-from output.molecule_writer import *
+from cubefile.cubefile_generator import CubefileGenerator
+from cubefile.molecule_writer import *
 from rich.progress import (
     Progress,
     SpinnerColumn,

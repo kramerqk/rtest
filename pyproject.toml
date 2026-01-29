@@ -2,12 +2,16 @@
 name = "TDHF"
 description = "Time Dependend Hartree Fock"
 version = "0.0.1"
+requires-python = ">=3.10"
 dependencies = [
   "pyscf==2.11.0",
   "matplotlib==3.10.7",
+  "numpy",
+  "scipy",
   "pyyaml",
+  "pydantic",
   "rich",
-  "scipy"
+  "tqdm"
 ]
 readme = "README.md"
 # TODO: add licence

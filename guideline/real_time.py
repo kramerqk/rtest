@@ -7,7 +7,7 @@ from pyscf import ao2mo
 from pyscf import dft
 from pyscf.mp.mp2 import get_nocc, get_nmo
 
-from output.cubefile_generator import CubefileGenerator
+from cubefile.cubefile_generator import CubefileGenerator
 from modules.propagators import *
 
 einsum = lib.einsum

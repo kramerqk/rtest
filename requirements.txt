@@ -1,0 +1,15 @@
+# Alternative installation method using requirements.txt
+# Install with: pip install -r requirements.txt
+
+# Note: Use --prefer-binary flag for faster pyscf installation
+--prefer-binary
+
+# Core dependencies
+pyscf==2.11.0
+matplotlib==3.10.7
+numpy
+scipy
+pyyaml
+pydantic
+rich
+tqdm

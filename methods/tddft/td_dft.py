@@ -11,7 +11,7 @@ from pyscf import tdscf
 
 from config.globals import HA_TO_EV, SPEED_OF_LIGHT
 from modules import propagators
-from output.cubefile_generator import CubefileGenerator
+from cubefile.cubefile_generator import CubefileGenerator
 
 
 class Operator:

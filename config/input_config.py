@@ -3,7 +3,7 @@ import yaml
 from config.config_schema import InputConfigModel
 from methods.shared.pulse import Pulse
 from methods.shared.calculable import Calculable
-from output.cubefile_generator import CubefileGenerator
+from cubefile.cubefile_generator import CubefileGenerator
 import uuid
 from datetime import datetime
 # from config.reference_molecules import reference_molecules
