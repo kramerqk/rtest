@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 import copy
 from typing import List, Union
+from typing_extensions import Literal
 import numpy as np
 
 from pyscf import ao2mo
@@ -225,7 +226,7 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
   # DEFINE MOLECULE
 
   mol = gto.Mole()  # NOTE: Gaussian Type Orbitals
-  from tdhf.utils.custom_logging import get_pyscf_verbosity
+  from tdhf.logging.custom_logging import get_pyscf_verbosity
   mol.verbose = get_pyscf_verbosity(ic.log_level)
   mol.atom = ic.molecule  # geometry of molecule
   mol.basis = ic.basis  # basis set
@@ -601,26 +602,38 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
   return results
   
 
-def tdhf(ic: Union[InputConfig, SimulationConfig]) -> List[SimulationResults]:
+def tdhf(ic: SimulationConfig, method: Literal["tdhf", "dft"]) -> List[SimulationResults]:
   """Time-Dependent Hartree-Fock main function
   
-  Args:
-    ic: Configuration for the TDHF simulation (InputConfig or SimulationConfig)
-    
-  Returns:
-    List of SimulationResults
-    
   Example:
+    ```python
     from tdhf import tdhf, SimulationConfig
     
     config = SimulationConfig.create(
-        molecule="H 0 0 0; H 0 0 0.74",
-        basis="sto-3g",
+        molecule="H2",
+        basis="6-31g**",
         dt=0.01,
-        timeframe=10.0
+        timeframe=150.0,
     )
-    results = tdhf(config)
+    results = tdhf(config, method="tdhf")
+    ```
+    
+  Args:
+    ic: Configuration for the simulation
+    method: Simulation method to use ("tdhf" or "dft")
+    
+  Returns:
+    List of SimulationResults (1 per run).
+    - If calculate_absorption_spectrum is True, 3 runs are performed (pulses split along x, y, z)
+    - If approximate_absorption_spectrum is True, a single run is performed
+    - Else, a single run is performed
+    
+  
   """
+
+  # convert to InputConfig instance for internal use.
+  # TODO convert internal code to utilize SimulationConfig throughout
+  ic = InputConfig.from_simulation_config(ic, simulation_method=method)
 
   ic.validate()
 

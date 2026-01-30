@@ -9,6 +9,8 @@
 ## Overview
 RTEST is a Python package for real-time electronic structure theory simulations, implementing Time-Dependent Hartree-Fock (TDHF) and Time-Dependent Density Functional Theory (TDDFT) methods.
 
+Import and use RTEST in your Python scripts for programmatic control over simulations. Alternatively, you can also use RTEST as a CLI tool with YAML configuration files (see [CLI Usage](#alternative-using-as-a-cli-tool) below).
+
 ## Requirements
 - **Linux or macOS** (PySCF is not supported on native Windows - use WSL on Windows)
 - Python 3.10 or higher
@@ -20,8 +22,96 @@ RTEST is a Python package for real-time electronic structure theory simulations,
 
 ## Installation
 
-### Recommended: Create a Virtual Environment First
-It's recommended to use a virtual environment to avoid conflicts with other Python packages:
+Install from source:
+```bash
+git clone https://github.com/kramerqk/TDHF_Proto.git
+cd TDHF_Proto
+pip install --prefer-binary .
+```
+
+**Note:** The `--prefer-binary` flag installs pre-compiled binaries for PySCF, which is much faster than building from source.
+
+## Usage
+
+### Quick Start
+
+```python
+from tdhf import tdhf, SimulationConfig
+
+# Create a configuration using .create() (calculables, pulses, etc. set automatically)
+config = SimulationConfig.create(
+    molecule="H 0 0 0; H 0 0 0.74",  # H2 molecule
+    basis="sto-3g",
+    dt=0.01,
+    timeframe=150.0
+)
+
+# Run the simulation
+results = tdhf(config)
+
+# Access the results
+print(results[0].data_handler.get_data("induced_dipole_x"))
+```
+
+### Advanced Configuration
+
+```python
+from tdhf import tdhf, SimulationConfig
+from tdhf.methods.shared.pulse import Pulse
+from tdhf.methods.shared.calculable import Calculable
+
+# Custom configuration with pulses and observables
+config = SimulationConfig(
+    molecule="H2O",
+    basis="6-31g**",
+    dt=0.01,
+    timeframe=150.0,
+    # define specific laser pulses yourself
+    pulses=[
+        Pulse.GAUSSIAN_DEFAULTS(axis="x")[0],
+        Pulse.GAUSSIAN_DEFAULTS(axis="y")[0],
+    ],
+    # define what to calculate for returned results
+    calculables=[
+        Calculable.INDUCED_DIPOLE_DEFAULT(axis="x"),
+        Calculable.INDUCED_DIPOLE_DEFAULT(axis="y"),
+    ],
+    # calculate an approximated absorption spectrum 
+    # (off-diagonal of polarizability-tensor assumed = 0)
+    approximate_absorption_spectrum=True,
+    # save density-diff to ground state as .cube-file every 25 steps
+    save=True,
+    frames_interval=25
+)
+
+results = tdhf(config)
+
+# Access the results
+print(results[0].data_handler.get_data("induced_dipole_x"))
+print(results[0].data_handler.get_data("induced_dipole_y"))
+```
+
+## Project Structure
+- `src/tdhf/analysis/` - Post-simulation analysis
+- `src/tdhf/config/` - Globals, config-handling of both CLI [`.yaml`] and library-usage
+- `src/tdhf/cubefile/` - Cube file generation for molecular visualization
+- `src/tdhf/definitions` - Molecule coordinate definitions (`"H2"`, `"H2O"`, etc.)
+- `src/tdhf/helpers` - Misc. helpers
+- `src/tdhf/logging` - Logging utility
+- `src/tdhf/methods/` - Core simulation methods (TDHF [hf, dft], ~~TDDFT~~, ~~TDHFCIS~~)
+- `src/tdhf/modules/` - Propagators, misc.
+- `src/tdhf/plotting/` - Visualization utilities
+- `src/tdhf/results` - Results plotting and saving
+
+---
+
+## Alternative: Using as a CLI Tool
+
+If you prefer to run simulations via YAML configuration files rather than programmatically, RTEST can also be used as a CLI tool.
+
+### Installation for CLI Usage
+
+Clone the repository and install in editable mode:
 
 ```bash
 # Clone the repository
@@ -32,28 +122,20 @@ cd TDHF_Proto
 # On Ubuntu/Debian (including WSL), install venv if not already available:
 # sudo apt install python3-venv
 
-# Create and activate virtual environment
+# Create and activate virtual environment (recommended)
 python3 -m venv venv
 source venv/bin/activate  # On Linux/macOS/WSL
-```
 
-### Method 1: Install as Package (Recommended)
-Install in editable mode with all dependencies (run from the project root):
-
-```bash
+# Install in editable mode
 pip install --prefer-binary -e .
 ```
 
-**Note:** The `--prefer-binary` flag is recommended to install pre-compiled binaries for PySCF, which is much faster than building from source.
-
-### Method 2: Using requirements.txt
 Alternatively, install dependencies using requirements.txt:
-
 ```bash
 pip install -r requirements.txt
 ```
 
-## Quick Start
+### CLI Usage
 
 1. Copy the template configuration file:
 ```bash
@@ -78,21 +160,16 @@ python3 -m http.server
 ```
 Then open http://localhost:8000 in your browser to view the 3D molecular visualization (automatically loads the latest run with cube files)
 
-## Configuration
-The simulation is configured via `input.yaml`. Key options include:
+### CLI Configuration
+
+The CLI simulation is configured via `input.yaml`. Key options include:
 - **Simulation method**: Choose between Hartree-Fock (`hf`) or DFT (`dft`, `dft_not_von_neumann`)
 - **System definition**: Define your molecular system
 - **Propagation parameters**: Set timesteps, integration methods, etc.
 
 See `input.template.yaml` for detailed configuration options and explanations.
 
-## Project Structure
-- `methods/` - Core simulation methods (TDHF, TDDFT, TDHFCIS)
-- `modules/` - Integration schemes and propagators
-- `config/` - Configuration handling and validation
-- `analysis/` - Post-simulation analysis tools
-- `plotting/` - Visualization utilities
-- `cubefile/` - Cube file generation for molecular visualization
+---
 
 ## References
 [Lorensen1987] Lorensen, W. E., & Cline, H. E. (1987). Marching cubes: A high resolution 3D surface construction algorithm. ACM SIGGRAPH Computer Graphics, 21(4), 163–169. https://doi.org/10.1145/37402.37422 \

@@ -9,7 +9,7 @@ from tdhf.methods.tdhf.td_hf import tdhf
 from tdhf.methods.tddft.td_dft import td_dft_simulation
 from tdhf.plotting.plotter import plot_simulation_results
 from tdhf.results.results import save_results, save_figure
-import tdhf.utils.custom_logging as c_logger
+import tdhf.logging.custom_logging as c_logger
 import logging
 
 
@@ -28,7 +28,7 @@ if __name__ == "__main__":
   logger.info(f"Starting simulation. Method: [bold cyan]{ic.simulation_method}[/]", extra={"markup": True})
   match ic.simulation_method:
     case "hf" | "dft":
-      results: List[SimulationResults] = tdhf(ic)
+      results: List[SimulationResults] = tdhf(ic=ic, method=ic.simulation_method)
     case "dft_not_von_neumann":
       results: SimulationResults = td_dft_simulation(ic)
     case _:

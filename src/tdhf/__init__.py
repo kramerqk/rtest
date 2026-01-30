@@ -24,7 +24,9 @@ from tdhf.config.simulation_config import SimulationConfig
 # Define what gets imported with "from tdhf import *"
 __all__ = [
     "tdhf",
-    "td_dft_simulation",
     "SimulationConfig",
+    "SimulationResults",
+    "Calculable",
+    "Pulse",
     "__version__",
 ]

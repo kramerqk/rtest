@@ -104,3 +104,9 @@ class DataHandler:
         if not error_if_missing:
             return None
         raise ValueError(f"No data found with name: {name}")
+    
+    def __repr__(self):
+        repr_str = "DataHandler containing the following Data objects:\n"
+        for data in self._data_list:
+            repr_str += f"  - {data.name}: {len(data.get_data())} data points\n"
+        return repr_str

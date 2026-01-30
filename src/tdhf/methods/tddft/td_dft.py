@@ -1,4 +1,5 @@
 #!/usr/bin/env python
+from typing import Union
 import numpy as np
 
 import matplotlib.pyplot as plt
@@ -9,7 +10,9 @@ from pyscf import dft
 from pyscf import gto
 from pyscf import tdscf
 
+from tdhf.config.simulation_config import SimulationConfig
 from tdhf.config.globals import HA_TO_EV, SPEED_OF_LIGHT
+from tdhf.config.input_config import InputConfig
 from tdhf.modules import propagators
 from tdhf.cubefile.cubefile_generator import CubefileGenerator
 
@@ -77,22 +80,25 @@ def mo_time_derivative(t, C, **kwargs):
 
 
 
-def td_dft_simulation(input_config):
+def td_dft_simulation(input_config: Union[InputConfig, SimulationConfig]):
   """Time-Dependent DFT Simulation
   
   Args:
-    input_config (InputConfig): Configuration object from input.yaml
+    input_config: Configuration object (InputConfig or SimulationConfig)
     
   Returns:
     dict: Dictionary with keys 'induced_dipole', 'energy', 'field', etc.
           containing time-series data
   """
+  
+  input_config.validate()
+  
   #print start message
   print("Starting TD-DFT simulation...")
 
   # Build molecule from input config
   mol = gto.Mole()
-  from tdhf.utils.custom_logging import get_pyscf_verbosity
+  from tdhf.logging.custom_logging import get_pyscf_verbosity
   mol.verbose = get_pyscf_verbosity(input_config.log_level)
   mol.atom = input_config.molecule
   mol.basis = input_config.basis

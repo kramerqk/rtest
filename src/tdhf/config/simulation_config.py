@@ -11,57 +11,83 @@ from tdhf.methods.shared.calculable import Calculable
 from tdhf.cubefile.cubefile_generator import CubefileGenerator
 from tdhf.config.config_schema import InputConfigModel
 
-default_pulses = [
-    Pulse(
-        user_name="default_pulse_x",
-        intensity=1e-5,
-        center=0.0,
-        timing=0.0,
-        standard_dev=0.05,
-        axis="x",
-    ),
-    Pulse(
-        user_name="default_pulse_y",
-        intensity=1e-5,
-        center=0.0,
-        timing=0.0,
-        standard_dev=0.05,
-        axis="y",
-    ),
-    Pulse(
-        user_name="default_pulse_z",
-        intensity=1e-5,
-        center=0.0,
-        timing=0.0,
-        standard_dev=0.05,
-        axis="z",
-    ),
-]
+# default_pulses = [
+#     Pulse(
+#         user_name="default_pulse_x",
+#         intensity=1e-5,
+#         center=0.0,
+#         timing=0.0,
+#         standard_dev=0.05,
+#         axis="x",
+#     ),
+#     Pulse(
+#         user_name="default_pulse_y",
+#         intensity=1e-5,
+#         center=0.0,
+#         timing=0.0,
+#         standard_dev=0.05,
+#         axis="y",
+#     ),
+#     Pulse(
+#         user_name="default_pulse_z",
+#         intensity=1e-5,
+#         center=0.0,
+#         timing=0.0,
+#         standard_dev=0.05,
+#         axis="z",
+#     ),
+# ]
 
-default_calculables = [
-    Calculable(
-        user_name="induced_dipole_default",
-        name="induced_dipole_x",
-    ),
-    Calculable(
-        user_name="induced_dipole_default",
-        name="induced_dipole_y",
-    ),
-    Calculable(
-        user_name="induced_dipole_default",
-        name="induced_dipole_z",
-    ),
-]
+# default_calculables = [
+#     Calculable(
+#         user_name="induced_dipole_default",
+#         name="induced_dipole_x",
+#     ),
+#     Calculable(
+#         user_name="induced_dipole_default",
+#         name="induced_dipole_y",
+#     ),
+#     Calculable(
+#         user_name="induced_dipole_default",
+#         name="induced_dipole_z",
+#     ),
+# ]
 
 class SimulationConfig:
   """
-  Simulation configuration for library usage.
+  Simulation configuration. See `SimulationConfig.create()` for simple usage.
   
-  Contains the parameters needed to run a simulation.
   
-  For library users, use the factory methods:
-    - SimulationConfig.create() for quick setup
-    - SimulationConfig.from_dict() for dict-based config
+  **Example**:
+    ```python
+    from tdhf import SimulationConfig, tdhf, SimulationResults
+    # use config = SimulationConfig(...) for more options
+    config = SimulationConfig.create(
+        molecule="H2O",
+        basis="6-31g**",
+        dt=0.01,
+        timeframe=150.0
+    )
+    # method can be "tdhf" or "dft"
+    results: SimulationResults = tdhf(ic=config, method="tdhf")
+    print(results.data_handler)
+    print(results.data_handler.get_data("induced_dipole_x"))
+    ```
+  Args:
+    molecule (str): Molecule geometry string. Example: "H 0 0 0; H 0 0 1" or "H2" or "H2O".
+    basis (str): Basis set per pySCF naming conventions. Example: "sto-3g", "6-31g**", etc.
+    dt (float): Time step size (a.u.)
+    timeframe (float): Total simulation time (a.u.)
+    propagation_method (str): Integration method. Example: "rk4"
+    log_level (str): Logging level. Example: "INFO"
+    pulses (list[Pulse]): List of external field pulses. See `Pulse` class for details.
+    calculables (list[Calculable]): List of observables to calculate. See `Calculable` class for details.
+    approximate_absorption_spectrum (bool): Calculate approximate spectrum (1 simulation sub-run) (mutually exclusive with calculate_absorption_spectrum)
+    calculate_absorption_spectrum (bool): Calculate full spectrum (3 simulation sub-runs) (mutually exclusive with approximate_absorption_spectrum)
+    extrapolate_induced_dipole (dict | None): Extrapolation settings if any. Example: {"enabled": True, "steps_beyond_timeframe": 100}
+    save (bool): Save cube files, f.e. for visualization. True or False
+    frames_interval (int | None): simulation-step interval for cube file frames, if saving cube files
+    
   """
   
   # System definition
@@ -112,21 +138,21 @@ class SimulationConfig:
     Create a simulation configuration.
     
     Args:
-        molecule: Molecule geometry string (XYZ format or atom positions)
-        basis: Basis set name
-        dt: Time step size
-        timeframe: Total simulation time
-        propagation_method: Integration method
-        log_level: Logging level
-        pulses: List of external field pulses
-        calculables: List of observables to calculate
-        approximate_absorption_spectrum: Calculate approximate spectrum (1 simulation sub-run)
-        calculate_absorption_spectrum: Calculate full spectrum (3 simulation sub-runs)
-        extrapolate_induced_dipole: Extrapolation settings
-        save: Save cube files, f.e. for visualization
-        frames_interval: simulation-step interval for cube file frames
-        cubefile_generator: Cube file generator instance
-        run_id: Unique simulation run identifier (auto-generated)
+        molecule (str): Molecule geometry string (XYZ format or atom positions)
+        basis (str): Basis set name
+        dt (float): Time step size
+        timeframe (float): Total simulation time
+        propagation_method (str): Integration method
+        log_level (str): Logging level
+        pulses (list[Pulse]): List of external field pulses
+        calculables (list[Calculable]): List of observables to calculate
+        approximate_absorption_spectrum (bool): Calculate approximate spectrum (1 simulation sub-run)
+        calculate_absorption_spectrum (bool): Calculate full spectrum (3 simulation sub-runs)
+        extrapolate_induced_dipole (dict | None): Extrapolation settings
+        save (bool): Save cube files, f.e. for visualization
+        frames_interval (int | None): simulation-step interval for cube file frames
+        cubefile_generator (CubefileGenerator | None): Cube file generator instance
+        run_id (str): Unique simulation run identifier (auto-generated)
     """
     self.molecule = molecule
     self.basis = basis

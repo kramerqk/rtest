@@ -1,4 +1,5 @@
 import yaml
+from pathlib import Path
 
 from tdhf.config.config_schema import InputConfigModel
 from tdhf.config.simulation_config import SimulationConfig
@@ -14,21 +15,70 @@ logger = logging.getLogger("INPUT_CONFIG")
 
 class InputConfig(SimulationConfig):
   """
-  Internal configuration loader for CLI usage (main.py).
+  Internal config for main.py.
   
-  Extends SimulationConfig with YAML loading and adds simulation_method for main.py use.
-  This class is not intended for direct library usage.
+  Extends SimulationConfig with YAML loading and adds self.simulation_method for main.py use.
+  **Not meant for library users. Use SimulationConfig instead.**
   
-  Library users should use SimulationConfig.create() instead.
+  Usage example (main.py):
+      ```python
+      config = InputConfig.from_yaml("input.yaml")
+      # or:
+      # config = InputConfig()
+      # config.load("input.yaml")
+      if config.simulation_method == "hf":
+          results = tdhf(config)
+      ```
   """
   
-  yaml_path: str
+  yaml_path: str | None
   simulation_method: str
   _fully_initialized: bool = False
   
   def __init__(self):
-    """Empty init, all simulation attributes set on load from file."""
+    """Empty init.
+    
+    To initialize from YAML, use 
+    
+    ```python
+    config = InputConfig.from_yaml(yaml_path)
+    ```
+    or
+      
+    ```python
+    config = InputConfig()
+    config.load(yaml_path)
+    ```
+    """
     self._fully_initialized = False
+  
+  @staticmethod
+  def from_simulation_config(sim_config: SimulationConfig, simulation_method: str) -> "InputConfig":
+    """
+    Create InputConfig from an existing SimulationConfig instance.
+    """
+    input_config = InputConfig()
+    for key, value in sim_config.__dict__.items():
+      setattr(input_config, key, value)
+    input_config.simulation_method = simulation_method
+    input_config._fully_initialized = True
+    return input_config
+    
+  
+  def load(self, yaml_path: str | Path = "input.yaml", do_validation: bool = True) -> "InputConfig":
+    """
+    Load configuration from a YAML file.
+    
+    Args:
+        yaml_path: Path to the YAML configuration file
+        do_validation: Whether to validate the config with Pydantic
+    Returns:
+        Loaded InputConfig instance
+    """
+    if self._fully_initialized:
+      raise RuntimeError("InputConfig is already initialized. Create a new instance to load a different config.")
+    self._load_from_yaml(yaml_path, do_validation)
+    return self
   
   @classmethod
   def from_yaml(cls, yaml_path: str = "input.yaml", do_validation: bool = True) -> "InputConfig":
@@ -50,14 +100,17 @@ class InputConfig(SimulationConfig):
     """
     config = cls()
     config._load_from_yaml(yaml_path, do_validation)
-    config.yaml_path = yaml_path
-    config._fully_initialized = True
     return config
     
-  def _load_from_yaml(self, yaml_path: str, do_validation: bool) -> None:
-    """Internal method to load and parse YAML configuration."""
-    # Generate run_id
+  def _load_from_yaml(self, yaml_path: str | Path, do_validation: bool) -> None:
+    """Internal method to load and parse YAML configuration.
+    
+    Sets `self.yaml_path`, `self.run_id`, and `self._fully_initialized`.
+    """
     self.run_id = self._generate_run_id()
+    
+    # Convert to Path object for flexible handling
+    yaml_path = Path(yaml_path)
     
     # Load YAML file
     try:
@@ -73,9 +126,8 @@ class InputConfig(SimulationConfig):
       self._load_from_pydantic_model(model=pydantic_model)
     else:
       self._load_from_dict(config_dict=config_dict)
-
+    self.yaml_path = str(yaml_path)
     self._fully_initialized = True
-    return self
   
   def _load_from_pydantic_model(self, model: InputConfigModel):
     """
@@ -179,6 +231,13 @@ class InputConfig(SimulationConfig):
       "magnus": "magnus"
     }
     self.propagation_type = propagation_types[self.propagation_method]
+  
+  def _load_from_dict(self, config_dict: dict) -> None:
+    """
+    Load configuration from a dictionary without validation.
+    """
+    for key, value in config_dict.items():
+      setattr(self, key, value)
     
   def input_validation(self, config_dict) -> InputConfigModel:
     """
@@ -202,9 +261,17 @@ class InputConfig(SimulationConfig):
     else:
       raise ValueError(f"Reference molecule '{ref_molecule_name}' not found in reference_molecules.yaml.")
   
-  def new_run_id(self) -> str:
+  def set_new_run_id(self) -> str:
     """
     Generate a new unique run ID.
     """
     self.run_id = self._generate_run_id()
     return self.run_id
+
+  def validate(self) -> None:
+    """
+    Extend the parent validate method to ensure the config is valid.
+    """
+    if not self._fully_initialized:
+      raise RuntimeError("InputConfig is not fully initialized. Load from YAML before usage. See InputConfig.load() or InputConfig.from_yaml().")
+    super().validate()
