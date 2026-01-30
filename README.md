@@ -38,7 +38,7 @@ pip install --prefer-binary git+https://github.com/kramerqk/TDHF_Proto.git
 
 To update to the latest version:
 ```bash
-pip install --upgrade git+https://github.com/kramerqk/TDHF_Proto.git
+pip install --upgrade --force-reinstall --no-deps git+https://github.com/kramerqk/TDHF_Proto.git
 ```
 
 To check your current version:
