@@ -21,9 +21,19 @@ class SimulationResults:
     self.data_handler = data_handler
 
   def __repr__(self):
-    repr_str = f"SimulationResults for run_id: {self.input_config.run_id}\n"
-    repr_str += f"Data contained in self.data_handler:\n"
-    repr_str += self.data_handler.__repr__()
+    run_id = self.input_config.run_id if self.input_config else "unknown"
+    method = getattr(self.input_config, 'simulation_method', 'unknown') if self.input_config else "unknown"
+    
+    repr_str = f"SimulationResults(run_id='{run_id}', method='{method}')\n"
+    
+    if self.data_handler:
+      data_repr = repr(self.data_handler)
+      # Indent the data handler repr
+      indented = "\n".join("  " + line for line in data_repr.split("\n"))
+      repr_str += indented
+    else:
+      repr_str += "  DataHandler(empty)"
+    
     return repr_str
 
 class AnalysisResults(SimulationResults):
@@ -45,3 +55,23 @@ class AnalysisResults(SimulationResults):
     self.sim_input_configs = [super_object.input_config for super_object in super_objects]
     self.sim_data_handlers = [super_object.data_handler for super_object in super_objects]
     self.data_handler = DataHandler()
+  
+  def __repr__(self):
+    num_sims = len(self.sim_input_configs)
+    repr_str = f"AnalysisResults(simulations={num_sims})\n"
+    
+    # Show analysis data
+    if self.data_handler and self.data_handler._data_list:
+      repr_str += "  Analysis Data:\n"
+      for data in self.data_handler._data_list:
+        repr_str += f"    • {data.name}: {len(data.get_data())} points\n"
+    
+    # Show simulation data summary
+    if self.sim_data_handlers:
+      repr_str += f"\n  Simulation Data ({num_sims} runs):\n"
+      for i, handler in enumerate(self.sim_data_handlers):
+        run_id = self.sim_input_configs[i].run_id if i < len(self.sim_input_configs) else f"run_{i}"
+        num_datasets = len(handler._data_list) if handler else 0
+        repr_str += f"    [{i}] {run_id}: {num_datasets} datasets\n"
+    
+    return repr_str.rstrip()

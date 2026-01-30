@@ -56,3 +56,9 @@ if __name__ == "__main__":
   
   logger.info("Saving figure...")
   save_figure(fig, ic, filename="simulation_results.png", dpi=1000)
+
+# # Access the results
+# print(f"Simulation results: {results}")
+
+# # Access specific data from the results
+# print(f"Calculated induced dipole x: {results[0].data_handler.get_data('absorption_induced_dipole_x')}")

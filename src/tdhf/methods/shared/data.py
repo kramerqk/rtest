@@ -109,7 +109,10 @@ class DataHandler:
         raise ValueError(f"No data found with name: {name}")
     
     def __repr__(self):
-        repr_str = "DataHandler containing the following Data objects:\n"
+        if not self._data_list:
+            return "DataHandler(empty)"
+        
+        repr_str = f"DataHandler({len(self._data_list)} datasets):\n"
         for data in self._data_list:
-            repr_str += f"  - {data.name}: {len(data.get_data())} data points\n"
-        return repr_str
+            repr_str += f"  • {data.name}: {len(data.get_data())} points\n"
+        return repr_str.rstrip()
