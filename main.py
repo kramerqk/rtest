@@ -20,7 +20,7 @@ if __name__ == "__main__":
   # Generate JavaScript config from Python globals (ensures visualization uses correct paths)
   write_js_config()
   
-  ic = InputConfig(yaml_path="input.yaml", do_input_validation=True).load()
+  ic = InputConfig.from_yaml(yaml_path="input.yaml", do_validation=True)
   # Setup Logging & Warnings
   c_logger.setup_logging(log_level=ic.log_level)
   logger = logging.getLogger("MAIN")

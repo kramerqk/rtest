@@ -1,93 +1,83 @@
 import yaml
 
 from tdhf.config.config_schema import InputConfigModel
+from tdhf.config.simulation_config import SimulationConfig
 from tdhf.methods.shared.pulse import Pulse
 from tdhf.methods.shared.calculable import Calculable
 from tdhf.cubefile.cubefile_generator import CubefileGenerator
 import uuid
 from datetime import datetime
-# from config.reference_molecules import reference_molecules
-
+from importlib.resources import files
 import logging
-# 1. Get Logger
+
 logger = logging.getLogger("INPUT_CONFIG")
 
-class InputConfig:
-  simulation_method: str | None
-  log_level: str | None
-  molecule: str | None
-  basis: str | None
-  dt: float | None
-  timeframe: float | None
-  pulses: list[Pulse] | None
-  # observable_cfgs: list[ObservableCfg] | None
-  calculables: list[Calculable] | None
-  # observables_data: list[ObservableData] | None
-  approximate_absorption_spectrum: bool | None
-  calculate_absorption_spectrum: bool | None
-  extrapolate_induced_dipole: dict | None  # {"enabled": bool, "steps_beyond_timeframe": int}
-  # eom: str
-  propagation_method: str | None
-  save: bool | None
-  frames_interval: int | None
-  cubefile_generator: CubefileGenerator | None
-  run_id: str | None
+class InputConfig(SimulationConfig):
+  """
+  Internal configuration loader for CLI usage (main.py).
   
-  def __init__(
-    self, 
-    yaml_path = "input.yaml", 
-    do_input_validation = True,
-    ):
-    self.yaml_path = yaml_path
-    self.do_input_validation = do_input_validation
-    # Initialize attributes with empty values to avoid attribute errors
-    # These will be populated in load() (if needed)
-    self.simulation_method = None
-    self.log_level = None
-    self.molecule = None
-    self.basis = None
-    self.dt = None
-    self.timeframe = None
-    self.pulses = []
-    # self.observable_cfgs = []
-    self.calculables = []
-    # self.observables_data = []
-    self.approximate_absorption_spectrum = None
-    self.calculate_absorption_spectrum = None
-    self.extrapolate_induced_dipole = None
-    # self.eom = None
-    self.propagation_method = None
-    self.save = False
-    self.frames_interval = None
-    self.cubefile_generator = None
-    
-  def load(self) -> "InputConfig":
+  Extends SimulationConfig with YAML loading and adds simulation_method for main.py use.
+  This class is not intended for direct library usage.
+  
+  Library users should use SimulationConfig.create() instead.
+  """
+  
+  yaml_path: str
+  simulation_method: str
+  _fully_initialized: bool = False
+  
+  def __init__(self):
+    """Empty init, all simulation attributes set on load from file."""
+    self._fully_initialized = False
+  
+  @classmethod
+  def from_yaml(cls, yaml_path: str = "input.yaml", do_validation: bool = True) -> "InputConfig":
     """
     Load configuration from a YAML file.
+    
+    Args:
+        yaml_path: Path to the YAML configuration file
+        do_validation: Whether to validate the config with Pydantic
+        
     Returns:
-        self: The InputConfig instance with loaded configuration.
+        Loaded InputConfig instance
+        
+    Example:
+        # In main.py
+        config = InputConfig.from_yaml("input.yaml")
+        if config.simulation_method == "hf":
+            results = tdhf(config)
     """
+    config = cls()
+    config._load_from_yaml(yaml_path, do_validation)
+    config.yaml_path = yaml_path
+    config._fully_initialized = True
+    return config
     
-    # set run_id using a unique identifier, e.g., timestamp or UUID
-    self.run_id = self.new_run_id()
-    # Load dict from input.yaml, if not exists fall back to input.template.yaml
+  def _load_from_yaml(self, yaml_path: str, do_validation: bool) -> None:
+    """Internal method to load and parse YAML configuration."""
+    # Generate run_id
+    self.run_id = self._generate_run_id()
     
+    # Load YAML file
     try:
-      with open("input.yaml", "r") as f:
+      with open(yaml_path, "r") as f:
         config_dict = yaml.safe_load(f)
     except FileNotFoundError:
       with open("input.template.yaml", "r") as f:
         config_dict = yaml.safe_load(f)
     
-    if self.do_input_validation:
+    # Parse and validate
+    if do_validation:
       pydantic_model = self.input_validation(config_dict=config_dict)
-      self.load_from_pydantic_model(model=pydantic_model)
+      self._load_from_pydantic_model(model=pydantic_model)
     else:
-      self.load_from_dict(config_dict=config_dict)
+      self._load_from_dict(config_dict=config_dict)
 
+    self._fully_initialized = True
     return self
   
-  def load_from_pydantic_model(self, model: InputConfigModel):
+  def _load_from_pydantic_model(self, model: InputConfigModel):
     """
     Load configuration from a validated Pydantic model.
     """
@@ -149,6 +139,7 @@ class InputConfig:
 
     # Observables
     # self.observables_data = []
+    self.calculables = []
     for obs_key, observable in model.analysis.observables.items():
       # observable_i_cfg = ObservableCfg(
       #   user_name=obs_key,
@@ -188,74 +179,8 @@ class InputConfig:
       "magnus": "magnus"
     }
     self.propagation_type = propagation_types[self.propagation_method]
-
-  # def load_from_dict(self, config_dict):
-  #   """
-  #   Load configuration from a dictionary without validation.
-  #   """
-  #   # Simulation options
-  #   self.simulation_method = config_dict["simulation"]["method"]
-  #   self.verbosity = config_dict["simulation"]["verbosity"]
-  #   # System definition
-  #   # Check if refernce molecule is given
-  #   ref_molecule = config_dict["system"].get("reference_molecule", "")
-  #   if len(ref_molecule) > 0:
-  #     # get the reference molecule string from "definitions/reference_molecules.yaml"
-  #     self.molecule = yaml.safe_load(open("definitions/reference_molecules.yaml", "r"))[ref_molecule]
-  #     logger.info(f"\"{self.molecule}\" loaded as reference molecule.")
-  #   else:
-  #     self.molecule = config_dict["system"]["molecule"]
-  #   self.basis = config_dict["system"]["basis"]
-
-  #   # Time options
-  #   self.dt = config_dict["time"]["dt"]
-  #   self.timeframe = config_dict["time"]["timeframe"]
-
-  #   # Laser options
-  #   self.pulses = []
-  #   for pulse_key in config_dict["laser"]:
-  #     pulse = config_dict["laser"][pulse_key]
-  #     pulse_i = Pulse(
-  #       intensity=float(pulse["intensity"]),  # Ensure it's a float
-  #       standard_dev=float(pulse["standard_deviation"]),
-  #       center=float(pulse["center"]),
-  #       timing=float(pulse["timing"]),
-  #       axis=pulse["axis"],
-  #     )
-  #     self.pulses.append(pulse_i)
-
-  #   # Observables
-  #   self.observables_data = []
-  #   for obs_key in config_dict["observables"]:
-  #     observable = config_dict["observables"][obs_key]  # Get the actual observable dict
-  #     observable_i_cfg = ObservableCfg(
-  #       user_name=obs_key,
-  #       calculation_mode=("all" if ("calculation_intervals" not in observable and "calculation_times" not in observable) else "defined_times"),
-  #       calculation_intervals=observable["calculation_intervals"], 
-  #       calculation_delays=observable["calculation_delays"],
-  #       calculation_times=observable["calculation_times"],
-  #       observable_type=observable["type"],
-  #       )
-  #     observable_i = ObservableData(
-  #       config=observable_i_cfg,
-  #     )
-  #     self.observables_data.append(observable_i)
-
-  #   # Equation of motiona asdas
-  #   # self.eom = config_dict["equation_of_motion"]
-
-  #   # Propagation options
-  #   self.propagation_method = config_dict["propagation"]["method"]
-
-  #   # Cubefile options
-  #   self.save = config_dict["cubefile"]["save"] is not None
-  #   if self.save:
-  #     self.frames_interval = config_dict["cubefile"]["frames_interval"]
-  #     self.density_cutoff = config_dict["cubefile"]["cutoff"]
-  #     filename = config_dict["cubefile"].get("filename", "density")  # default filename
-  #     self.cubefile_generator = CubefileGenerator(filename)
-  
-  def input_validation(self, config_dict):
+    
+  def input_validation(self, config_dict) -> InputConfigModel:
     """
     Validate the input configuration using Pydantic models.
     
@@ -269,7 +194,6 @@ class InputConfig:
     """
     Get the reference molecule string from "definitions/reference_molecules.yaml".
     """
-    from importlib.resources import files
     reference_molecules_yaml = files('tdhf.definitions').joinpath('reference_molecules.yaml')
     with reference_molecules_yaml.open('r') as f:
       reference_molecules = yaml.safe_load(f)
@@ -282,5 +206,5 @@ class InputConfig:
     """
     Generate a new unique run ID.
     """
-    self.run_id = datetime.now().strftime("%Y%m%d_%H%M%S")
+    self.run_id = self._generate_run_id()
     return self.run_id

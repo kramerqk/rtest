@@ -329,7 +329,7 @@ class Calculable(_CalculationSchedule):
     self,
     user_name: str,
     name: str,
-    calculation_mode: Literal["all", "defined_times"],
+    calculation_mode: Literal["all", "defined_times"] = "all",
     calculation_delays: List[float] | float | None = None,
     calculation_intervals: List[tuple[float, float]] | None = None,
     calculation_times: List[float] | None = None,
@@ -343,6 +343,19 @@ class Calculable(_CalculationSchedule):
       calculation_delays=calculation_delays,
       calculation_intervals=calculation_intervals,
       calculation_times=calculation_times,
+    )
+  
+  @classmethod
+  def INDUCED_DIPOLE_DEFAULT(cls, axis: Literal["x", "y", "z"]) -> "Calculable":
+    """
+    Factory method to create a default induced dipole calculable along the specified axis.
+    """
+    if axis not in ["x", "y", "z"]:
+      raise ValueError("axis must be 'x', 'y', or 'z'.")
+    return cls(
+      user_name=f"induced_dipole_{axis}_default",
+      name=f"induced_dipole_{axis}",
+      calculation_mode="all",
     )
   
   def is_time_to_calculate(self, current_time: float) -> bool:

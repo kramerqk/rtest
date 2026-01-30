@@ -35,6 +35,23 @@ class Pulse:
     self.timing = timing
     self.axis = axis
 
+  @classmethod
+  def GAUSSIAN_DEFAULTS(cls, axis: List[float]) -> List["Pulse"]:
+    if len(axis) != 3:
+      raise ValueError("Axis must be a list of three floats representing the x, y, and z components.")
+    return [
+        Pulse(
+            user_name=f"default_pulse_{ax}",
+            intensity=1e-5 * axis[i],
+            center=0.0,
+            timing=0.0,
+            standard_dev=0.05,
+            axis=ax,
+        )
+        for i, ax in enumerate(["x", "y", "z"])
+        if axis[i] != 0
+    ]
+
   def get_laserpulse(self, time):
     """
     Get the intensity of the laser pulse along it's specified axis at time t.

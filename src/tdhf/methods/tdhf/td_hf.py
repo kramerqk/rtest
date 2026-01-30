@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 import copy
-from typing import List
+from typing import List, Union
 import numpy as np
 
 from pyscf import ao2mo
@@ -9,6 +9,7 @@ from pyscf import gto, scf
 import matplotlib.pyplot as plt
 from scipy.fft import fft, fftfreq
 
+from tdhf.config.simulation_config import SimulationConfig
 from tdhf.methods.shared.data import DataHandler
 from tdhf.methods.shared.progress import generate_progress_bar_object, fmt_compact2
 from tdhf.methods.shared.results import SimulationResults
@@ -600,12 +601,28 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
   return results
   
 
-def tdhf(ic: InputConfig) -> List[SimulationResults]:
+def tdhf(ic: Union[InputConfig, SimulationConfig]) -> List[SimulationResults]:
   """Time-Dependent Hartree-Fock main function
+  
   Args:
-    ic (InputConfig): Input configuration for the TDHF simulation
+    ic: Configuration for the TDHF simulation (InputConfig or SimulationConfig)
+    
   Returns:
+    List of SimulationResults
+    
+  Example:
+    from tdhf import tdhf, SimulationConfig
+    
+    config = SimulationConfig.create(
+        molecule="H 0 0 0; H 0 0 0.74",
+        basis="sto-3g",
+        dt=0.01,
+        timeframe=10.0
+    )
+    results = tdhf(config)
   """
+
+  ic.validate()
 
   sim_results = []
 
