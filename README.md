@@ -51,6 +51,7 @@ pip show tdhf
 ### Quick Start
 
 ```python
+from typing import List
 from tdhf import tdhf, SimulationConfig, SimulationResults
 
 # Create a configuration using .create() (calculables, pulses, etc. set automatically)
@@ -61,8 +62,11 @@ config = SimulationConfig.create(
     timeframe=150.0
 )
 
+# Disable cubefile saving
+config.save = False 
+
 # Run the simulation
-results: SimulationResults = tdhf(config)
+results: List[SimulationResults] = tdhf(config, method="tdhf")
 
 # Access the results
 print(results[0])

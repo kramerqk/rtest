@@ -454,7 +454,7 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
             if axis not in absorption_dipole_store_axes:
               continue
           # check if already calculated above, if so we can reuse
-          induced_dipole_along_axis_stored = results.data_handler.get_data(f"induced_dipole_{axis}", error_if_missing=False)
+          induced_dipole_along_axis_stored = results.data_handler.get_data(f"induced_dipole_{axis}", error_if_missing=False, type="List")
           if induced_dipole_along_axis_stored is not None:
             if t == induced_dipole_along_axis_stored[-1][0]:
               induced_dipole_along_axis_decayed = induced_dipole_along_axis_stored[-1][1]
@@ -544,8 +544,9 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
           induced_dipoles = []
           for axis in [0,1,2]:
             axis_map = {0: "x", 1: "y", 2: "z"}
-            if results.data_handler.get_data(f"induced_dipole_{axis_map[axis]}", error_if_missing=False) is not None:
-              induced_dipoles.append(results.data_handler.get_data(f"induced_dipole_{axis_map[axis]}")[-1][1]) # None if missing
+            induced_dipole_axis = results.data_handler.get_data(f"induced_dipole_{axis_map[axis]}", error_if_missing=False, type="List")
+            if induced_dipole_axis is not None:
+              induced_dipoles.append(induced_dipole_axis[-1][1]) # None if missing
             else:
               induced_dipoles.append(None)
               

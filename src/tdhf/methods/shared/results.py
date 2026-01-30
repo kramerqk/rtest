@@ -20,6 +20,12 @@ class SimulationResults:
     self.input_config = input_config
     self.data_handler = data_handler
 
+  def __repr__(self):
+    repr_str = f"SimulationResults for run_id: {self.input_config.run_id}\n"
+    repr_str += f"Data contained in self.data_handler:\n"
+    repr_str += self.data_handler.__repr__()
+    return repr_str
+
 class AnalysisResults(SimulationResults):
   """
   Class to hold analysis results derived from simulation results.

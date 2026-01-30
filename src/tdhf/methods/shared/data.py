@@ -87,18 +87,21 @@ class DataHandler:
                 data.add_data_point(point)
                 return
     
-    def get_data(self, name: str, error_if_missing=True, type: Literal["List", "Data"]="List") -> list | Data | None:
+    def get_data(self, name: str, error_if_missing=True, type: Literal["List", "Data", "Numpy"]="List") -> list | Data | np.ndarray | None:
         """
         Get the data for a specific Data object by name.
         
         Returns:
-            - list: The data points if found.
-            - None: If not found and error_if_missing is False.
+            - List - returns the data as a list of data points
+            - Data - returns the underlying Data object
+            - Numpy - returns the data as a numpy array (newly created, expensive if called multiple times)
         """
         for data in self._data_list:
             if data.name == name:
                 if type == "Data":
                     return data
+                elif type == "Numpy":
+                    return np.array(data.get_data())
                 else:
                     return data.get_data()
         if not error_if_missing:
