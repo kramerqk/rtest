@@ -1,4 +1,3 @@
-import sys
 import os
 
 def write_molecule(mol, output_dir="output"):

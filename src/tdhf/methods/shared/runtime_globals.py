@@ -3,7 +3,7 @@ Runtime globals for dynamic variable storage during simulation execution.
 
 For static constants and paths, use config.globals instead.
 """
-from typing import Any, List
+from typing import Any
 
 class _VariablesNamespace:
     """Namespace for global variables."""

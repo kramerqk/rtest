@@ -55,7 +55,7 @@ from __future__ import annotations
 from importlib.resources import files
 import tdhf.definitions
 
-from typing import List, Optional, Literal, Dict, Set
+from typing import List, Optional, Literal, Dict
 
 import warnings
 from pydantic import BaseModel, Field, field_validator, model_validator

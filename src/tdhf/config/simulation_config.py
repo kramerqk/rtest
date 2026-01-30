@@ -128,7 +128,7 @@ class SimulationConfig:
     self.frames_interval = frames_interval
     self.run_id = self._generate_run_id()
     if save:
-      filename = f"density_diff"
+      filename = "density_diff"
       self.cubefile_generator = CubefileGenerator(outfile=filename, run_id=self.run_id)
     
     # Set propagation type based on method

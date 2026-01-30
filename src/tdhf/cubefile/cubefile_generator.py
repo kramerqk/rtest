@@ -1,10 +1,8 @@
 import json
 from pyscf.tools import cubegen
-from pyscf import __config__
 import threading
 from queue import Queue, Empty
 import os
-import re
 from tdhf.config.globals import get_cubefile_output_path
 
 

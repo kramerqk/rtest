@@ -4,7 +4,7 @@ Extrapolation utilities for time-dependent data.
 
 import numpy as np
 from scipy.optimize import curve_fit, least_squares
-from scipy.signal import hilbert, find_peaks
+from scipy.signal import hilbert
 from typing import Tuple, Optional
 import logging
 

@@ -1,9 +1,7 @@
-from dataclasses import field
 from typing import List, Literal
 import numpy as np
 import logging
 
-from tdhf.methods.shared.data import DataHandler, Data
 # 1. Get Logger
 logger = logging.getLogger("tdhf.methods.calculable")
 
@@ -37,7 +35,7 @@ class _CalculationInterval:
     interval_length = self.end_time - self.start_time
     how_often_delay_fits = int(interval_length / self.delay)
     aligned_end = self.start_time + how_often_delay_fits * self.delay
-    aligned_interval_length = aligned_end - self.start_time
+    # aligned_interval_length = aligned_end - self.start_time
 
     if aligned_end != self.end_time:
       logger.warning(

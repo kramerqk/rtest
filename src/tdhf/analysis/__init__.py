@@ -2,6 +2,6 @@
 Analysis of simulation results.
 """
 
-from tdhf.analysis.results_analysis import *
+from tdhf.analysis import results_analysis
 
 __all__ = ['results_analysis']

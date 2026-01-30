@@ -5,7 +5,6 @@ import numpy as np
 import matplotlib.pyplot as plt
 from scipy.fft import fft, fftfreq
 
-from pyscf import ao2mo
 from pyscf import dft
 from pyscf import gto
 from pyscf import tdscf
@@ -14,7 +13,6 @@ from tdhf.config.simulation_config import SimulationConfig
 from tdhf.config.globals import HA_TO_EV, SPEED_OF_LIGHT
 from tdhf.config.input_config import InputConfig
 from tdhf.modules import propagators
-from tdhf.cubefile.cubefile_generator import CubefileGenerator
 
 
 class Operator:
@@ -120,7 +118,7 @@ def td_dft_simulation(input_config: Union[InputConfig, SimulationConfig]):
 
   # Initial density matrix in MO basis
   dm0 = C @ C.T.conj()
-  n_mo = mean_field.mo_coeff.shape[1]
+  # n_mo = mean_field.mo_coeff.shape[1]
 
 
   # Prepare dipole operator in both AO and MO basis

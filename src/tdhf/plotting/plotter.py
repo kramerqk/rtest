@@ -2,19 +2,17 @@
 from typing import List, Optional, Tuple
 import matplotlib.pyplot as plt
 import math
+import logging
 import tdhf.methods.shared.runtime_globals as runtime_globals
 from tdhf.config.globals import AU_TO_FS, HA_TO_EV
 from tdhf.config.input_config import InputConfig
 import tdhf.methods.shared.data as Data
-import logging
-# 1. Get Logger
-logger = logging.getLogger("tdhf.plotting")
-
 from tdhf.methods.shared.pulse import Pulse
 from tdhf.methods.shared.results import AnalysisResults
-from tdhf.methods.tdhf.td_hf import SimulationResults
 
-# units_dict = {
+logger = logging.getLogger("tdhf.plotting")
+
+# units_dict = { TODO
 #     "AU": "a.u.",
 #     "TIME": "time",
 # }

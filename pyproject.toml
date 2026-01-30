@@ -57,6 +57,12 @@ tdhf = [
 [tool.ruff]
 line-length = 100
 indent-width = 2
+exclude = [
+  "for_presentation/",
+  "guideline/",
+  "magnus_expansion_testing/",
+  "other/",
+]
 
 [tool.ruff.format]
 quote-style = "double"

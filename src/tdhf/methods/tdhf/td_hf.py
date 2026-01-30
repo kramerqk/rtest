@@ -1,42 +1,27 @@
 #!/usr/bin/env python
 import copy
-from typing import List, Union
+from typing import List
 from typing_extensions import Literal
 import numpy as np
 
 from pyscf import ao2mo
 
 from pyscf import gto, scf
-import matplotlib.pyplot as plt
-from scipy.fft import fft, fftfreq
 
 from tdhf.config.simulation_config import SimulationConfig
 from tdhf.methods.shared.data import DataHandler
 from tdhf.methods.shared.progress import generate_progress_bar_object, fmt_compact2
 from tdhf.methods.shared.results import SimulationResults
-from tdhf.modules.propagators import RungeKutta, AdaptiveTimestepRungeKutta, MagnusSCF
-from tdhf.cubefile.cubefile_generator import CubefileGenerator
-from tdhf.cubefile.molecule_writer import *
-from rich.progress import (
-    Progress,
-    SpinnerColumn,
-    TextColumn,
-    BarColumn,
-    TimeElapsedColumn,
-    TimeRemainingColumn,
-)
+from tdhf.modules.propagators import RungeKutta, MagnusSCF
 
-from pathlib import Path
 import sys
 from tdhf.config.globals import PROJECT_ROOT, AU_TO_FS
 
 sys.path.append(str(PROJECT_ROOT))
-from tdhf.modules import propagators  # import the module
 #from settings import Cfg
 #from visualization.threejs_dm import visualize_density_threejs
 from tdhf.config.input_config import InputConfig
 from tdhf.methods.shared.pulse import Pulse
-from tdhf.methods.shared.calculable import Calculable
 import tdhf.methods.shared.runtime_globals as runtime_globals
 
 # from TDHF_Proto.modules import propagators
@@ -466,9 +451,6 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
             name=f"absorption_induced_dipole_{axis}",
             point=[t, induced_dipole_along_axis_decayed],
           )
-          
-          
-      get_field = True  # TODO make good data structure for observables (like a class or smth) so its cleaner to calculate and store
 
       need_save_pulses = any(
         [
@@ -508,9 +490,10 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
           create_if_missing=True,
         )
         
-        pulse_history_last = [ic.pulses[i].get_laserpulse(t) for i in range(len(ic.pulses))]
+        # pulse_history_last = [ic.pulses[i].get_laserpulse(t) for i in range(len(ic.pulses))]
       else:
-        pulse_history_last = "(not saved)"
+        pass
+        # pulse_history_last = "(not saved)"
         
       
       #######benchmarks
@@ -528,52 +511,53 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
 
       #######
 
-      get_energy = True
-      if get_energy:
-        # energy = np.einsum("ij,ji->", fock, dm).real maybve also work?
-        energy = 0.5 * np.trace(hcore @ dm + fock @ dm) + mean_field.energy_nuc()
-        if ic.log_level in ["VERBOSE", "DEBUG"]:
-          # logger.debug_extra(
-          #    "-> Time - %.3f - Field - %.3f - Dipole - %.3f - Energy - %.3f"
-          #    .format(t, observable_values[-1][2], observable_values[-1][1], energy)
-          # )
-          # pulse_history_last = "(not saved)"
-          # if globals.get_variable("pulse_history", error_if_missing=False) is not None:
-          #   pulse_history_last = globals.get_variable("pulse_history")[-1]
+      # get_energy = True
+      # if get_energy:
+      #   # energy = np.einsum("ij,ji->", fock, dm).real maybve also work?
+      #   energy = 0.5 * np.trace(hcore @ dm + fock @ dm) + mean_field.energy_nuc()
+      #   if ic.log_level in ["VERBOSE", "DEBUG"]:
+      #     # logger.debug_extra(
+      #     #    "-> Time - %.3f - Field - %.3f - Dipole - %.3f - Energy - %.3f"
+      #     #    .format(t, observable_values[-1][2], observable_values[-1][1], energy)
+      #     # )
+      #     # pulse_history_last = "(not saved)"
+      #     # if globals.get_variable("pulse_history", error_if_missing=False) is not None:
+      #     #   pulse_history_last = globals.get_variable("pulse_history")[-1]
           
-          induced_dipoles = []
-          for axis in [0,1,2]:
-            axis_map = {0: "x", 1: "y", 2: "z"}
-            induced_dipole_axis = results.data_handler.get_data(f"induced_dipole_{axis_map[axis]}", error_if_missing=False, type="List")
-            if induced_dipole_axis is not None:
-              induced_dipoles.append(induced_dipole_axis[-1][1]) # None if missing
-            else:
-              induced_dipoles.append(None)
+      #     induced_dipoles = []
+      #     for axis in [0,1,2]:
+      #       axis_map = {0: "x", 1: "y", 2: "z"}
+      #       induced_dipole_axis = results.data_handler.get_data(f"induced_dipole_{axis_map[axis]}", error_if_missing=False, type="List")
+      #       if induced_dipole_axis is not None:
+      #         induced_dipoles.append(induced_dipole_axis[-1][1]) # None if missing
+      #       else:
+      #         induced_dipoles.append(None)
               
-          dipoles_str = r"\[" # because rich would interpret [ as starting a markup tag
-          dipoles_str += ", ".join(
-            "(not saved)" if x is None else f"{float(x):.6g}"
-            for x in induced_dipoles
-          )
-          dipoles_str += r"]"
+      #     dipoles_str = r"\[" # because rich would interpret [ as starting a markup tag
+      #     dipoles_str += ", ".join(
+      #       "(not saved)" if x is None else f"{float(x):.6g}"
+      #       for x in induced_dipoles
+      #     )
+      #     dipoles_str += r"]"
           
           # Pretty multi-line status message
-          e = energy
-          energy_str = (
-            f"{float(np.real(e)):.6g}{float(np.imag(e)):+.3g}j"
-            if np.iscomplexobj(e) and abs(np.imag(e)) > 0
-            else f"{float(np.real(e)):.6g}"
-          )
+          # e = energy
+          # energy_str = (
+          #   f"{float(np.real(e)):.6g}{float(np.imag(e)):+.3g}j"
+          #   if np.iscomplexobj(e) and abs(np.imag(e)) > 0
+          #   else f"{float(np.real(e)):.6g}"
+          # )
 
-          msg = "\n".join(
-            [
-              "TDHF step:",
-              f"  Time   : {t:.3f} a.u.",
-              f"  Field  : {pulse_history_last} a.u.",
-              f"  Dipoles: {dipoles_str} a.u.  (x, y, z)",
-              f"  Energy : {energy_str} a.u.",
-            ]
-          )
+          # TODO add DEBUG_EXTRA level to logger
+          # msg = "\n".join(
+          #   [
+          #     "TDHF step:",
+          #     f"  Time   : {t:.3f} a.u.",
+          #     f"  Field  : {pulse_history_last} a.u.",
+          #     f"  Dipoles: {dipoles_str} a.u.  (x, y, z)",
+          #     f"  Energy : {energy_str} a.u.",
+          #   ]
+          # )
           # logger.debug_extra(msg)
           # logger.debug_extra(
           #   f"-> Time - {t:.3f} a.u. - Field - {pulse_history_last} a.u. - Dipoles x, y, z - "
@@ -644,7 +628,7 @@ def tdhf(ic: SimulationConfig, method: Literal["tdhf", "dft"]) -> List[Simulatio
   print(f"Calculate absorption spectrum: {ic.calculate_absorption_spectrum}")
   # If calculate absorption spectrum is true we need to do 3 simulations, one for each axis
   if ic.calculate_absorption_spectrum:
-    logger.info(f"Number of simulation runs: 3 (calculate_absorption_spectrum is True, splitting pulses along x, y, z)")
+    logger.info("Number of simulation runs: 3 (calculate_absorption_spectrum is True, splitting pulses along x, y, z)")
     ic_copy = copy.deepcopy(ic)
     for a in ["x", "y", "z"]:
       # delete all pulses not along axis i
@@ -657,7 +641,7 @@ def tdhf(ic: SimulationConfig, method: Literal["tdhf", "dft"]) -> List[Simulatio
       # TODO only store absorption_induced_dipole_{a} in results so that plotter doesn't have to make the explicit choice
       sim_results.append(td_hf_simulation(ic_copy, absorption_dipole_store_axes=[a]))
   else:
-    logger.info(f"Number of simulation runs: 1")
+    logger.info("Number of simulation runs: 1")
     sim_results.append(td_hf_simulation(ic))
     
   

@@ -1,4 +1,4 @@
-from modules.propagators import *
+from tdhf.modules.propagators import RungeKutta, AdaptiveTimestepRungeKutta
 import numpy as np
 
 def rhs(t, u):

@@ -17,7 +17,6 @@ def save_results(analysis_results: AnalysisResults, sim_results: List[Simulation
     - ic: InputConfig object containing configuration details.
     """
     import os
-    import pickle
     import logging
 
     logger = logging.getLogger("tdhf.results")

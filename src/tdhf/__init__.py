@@ -13,7 +13,6 @@ __author__ = "tbd"  # TODO
 
 # Expose main simulation functions
 from tdhf.methods.tdhf.td_hf import tdhf
-from tdhf.methods.tddft.td_dft import td_dft_simulation
 
 # Expose configuration
 from tdhf.config.simulation_config import SimulationConfig

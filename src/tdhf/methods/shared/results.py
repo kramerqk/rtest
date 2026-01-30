@@ -1,5 +1,4 @@
 from typing import List
-from matplotlib.pylab import copy
 from tdhf.methods.shared.data import DataHandler
 from tdhf.config.input_config import InputConfig
 
