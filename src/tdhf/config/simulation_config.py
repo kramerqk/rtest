@@ -11,47 +11,6 @@ from tdhf.methods.shared.calculable import Calculable
 from tdhf.cubefile.cubefile_generator import CubefileGenerator
 from tdhf.config.config_schema import InputConfigModel
 
-# default_pulses = [
-#     Pulse(
-#         user_name="default_pulse_x",
-#         intensity=1e-5,
-#         center=0.0,
-#         timing=0.0,
-#         standard_dev=0.05,
-#         axis="x",
-#     ),
-#     Pulse(
-#         user_name="default_pulse_y",
-#         intensity=1e-5,
-#         center=0.0,
-#         timing=0.0,
-#         standard_dev=0.05,
-#         axis="y",
-#     ),
-#     Pulse(
-#         user_name="default_pulse_z",
-#         intensity=1e-5,
-#         center=0.0,
-#         timing=0.0,
-#         standard_dev=0.05,
-#         axis="z",
-#     ),
-# ]
-
-# default_calculables = [
-#     Calculable(
-#         user_name="induced_dipole_default",
-#         name="induced_dipole_x",
-#     ),
-#     Calculable(
-#         user_name="induced_dipole_default",
-#         name="induced_dipole_y",
-#     ),
-#     Calculable(
-#         user_name="induced_dipole_default",
-#         name="induced_dipole_z",
-#     ),
-# ]
 
 class SimulationConfig:
   """
@@ -304,7 +263,7 @@ class SimulationConfig:
     timeframe: float = 150.0,
     propagation_method: str = "rk4",
     log_level: str = "INFO",
-    pulses: list[Pulse] | None = default_pulses,
+    pulses: list[Pulse] | None = Pulse.GAUSSIAN_DEFAULTS(axis=[1, 1, 1]),
     calculables: list[Calculable] | None = None,
     approximate_absorption_spectrum: bool = True,
     calculate_absorption_spectrum: bool = False,
