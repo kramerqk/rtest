@@ -24,6 +24,11 @@ Import and use RTEST in your Python scripts for programmatic control over simula
 
 Install directly from GitHub:
 ```bash
+# Create and activate virtual environment (recommended)
+python3 -m venv venv
+source venv/bin/activate  # On Linux/macOS/WSL
+
+# install
 pip install --prefer-binary git+https://github.com/kramerqk/TDHF_Proto.git
 ```
 
