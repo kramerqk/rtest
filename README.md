@@ -52,7 +52,10 @@ pip show tdhf
 
 ```python
 from typing import List
-from tdhf import tdhf, SimulationConfig, SimulationResults
+from tdhf import tdhf, SimulationConfig, SimulationResults, setup_logging
+
+# Enable logging
+setup_logging("INFO")
 
 # Create a configuration using .create() (calculables, pulses, etc. set automatically)
 config = SimulationConfig.create(
@@ -69,8 +72,11 @@ config.save = False
 results: List[SimulationResults] = tdhf(config, method="tdhf")
 
 # Access the results
-print(results[0])
-print(results[0].data_handler.get_data("induced_dipole_x"))
+print(f"Simulation results: {results}")
+
+# Access specific data from the results via the DataHandler
+induced_dipole_x = results[0].data_handler.get_data('induced_dipole_x')
+print(f"induced_dipole_x data: {induced_dipole_x}")
 ```
 
 ### Advanced Configuration
@@ -117,7 +123,6 @@ You easily enable logging by calling `setup_logging`:
 
 <!-- **Option 1: Use the built-in helper (recommended for quick setup)** -->
 ```python
-import logging
 from tdhf import setup_logging
 
 # Enable logging

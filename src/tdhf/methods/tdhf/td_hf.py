@@ -631,6 +631,7 @@ def tdhf(ic: SimulationConfig, method: Literal["tdhf", "dft"]) -> List[Simulatio
     
   
   """
+  logger.info(f"Starting TDHF simulation with method: {method}")
 
   # convert to InputConfig instance for internal use.
   # TODO convert internal code to utilize SimulationConfig throughout
@@ -643,6 +644,7 @@ def tdhf(ic: SimulationConfig, method: Literal["tdhf", "dft"]) -> List[Simulatio
   print(f"Calculate absorption spectrum: {ic.calculate_absorption_spectrum}")
   # If calculate absorption spectrum is true we need to do 3 simulations, one for each axis
   if ic.calculate_absorption_spectrum:
+    logger.info(f"Number of simulation runs: 3 (calculate_absorption_spectrum is True, splitting pulses along x, y, z)")
     ic_copy = copy.deepcopy(ic)
     for a in ["x", "y", "z"]:
       # delete all pulses not along axis i
@@ -655,6 +657,7 @@ def tdhf(ic: SimulationConfig, method: Literal["tdhf", "dft"]) -> List[Simulatio
       # TODO only store absorption_induced_dipole_{a} in results so that plotter doesn't have to make the explicit choice
       sim_results.append(td_hf_simulation(ic_copy, absorption_dipole_store_axes=[a]))
   else:
+    logger.info(f"Number of simulation runs: 1")
     sim_results.append(td_hf_simulation(ic))
     
   
