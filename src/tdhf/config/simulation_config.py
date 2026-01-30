@@ -329,10 +329,7 @@ class SimulationConfig:
           } for c in self.calculables},
         "approximate_absorption_spectrum": self.approximate_absorption_spectrum,
         "calculate_absorption_spectrum": self.calculate_absorption_spectrum,
-        "extrapolate_induced_dipole": {
-          "steps_beyond_timeframe": self.extrapolate_induced_dipole["steps_beyond_timeframe"] if self.extrapolate_induced_dipole else None,
-          "enabled": self.extrapolate_induced_dipole["enabled"] if self.extrapolate_induced_dipole else None
-        }
+        "extrapolate_induced_dipole": self.extrapolate_induced_dipole,
       },
       "cubefile": {"save": self.save, "frames_interval": self.frames_interval},
     }

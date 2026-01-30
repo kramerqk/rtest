@@ -203,8 +203,8 @@ class ObservableConfig(BaseModel):
         return self
 
 class ExtrapolateInducedDipoleConfig(BaseModel):
-    steps_beyond_timeframe: int
-    enabled: bool
+    steps_beyond_timeframe: int | None = None
+    enabled: bool = False
 
     @field_validator("steps_beyond_timeframe")
     @classmethod
@@ -212,6 +212,13 @@ class ExtrapolateInducedDipoleConfig(BaseModel):
         if v <= 0:
             raise ValueError("extrapolate_induced_dipole.steps_beyond_timeframe must be > 0")
         return v
+    
+    # validate that if enabled is True, steps_beyond_timeframe must be provided
+    @model_validator(mode="after")
+    def check_enabled_and_steps(cls, self):
+        if self.enabled and self.steps_beyond_timeframe is None:
+            raise ValueError("extrapolate_induced_dipole.steps_beyond_timeframe must be provided when extrapolate_induced_dipole.enabled is True")
+        return self
 
 
 class AnalysisConfig(BaseModel):
