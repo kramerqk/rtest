@@ -11,7 +11,7 @@ from datetime import datetime
 from importlib.resources import files
 import logging
 
-logger = logging.getLogger("INPUT_CONFIG")
+logger = logging.getLogger("tdhf.config.input")
 
 class InputConfig(SimulationConfig):
   """

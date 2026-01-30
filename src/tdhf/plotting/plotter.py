@@ -8,7 +8,7 @@ from tdhf.config.input_config import InputConfig
 import tdhf.methods.shared.data as Data
 import logging
 # 1. Get Logger
-logger = logging.getLogger("Plotter")
+logger = logging.getLogger("tdhf.plotting")
 
 from tdhf.methods.shared.pulse import Pulse
 from tdhf.methods.shared.results import AnalysisResults

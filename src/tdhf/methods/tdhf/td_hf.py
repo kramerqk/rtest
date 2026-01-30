@@ -44,7 +44,7 @@ import tdhf.methods.shared.runtime_globals as runtime_globals
 
 import logging
 # 1. Get Logger
-logger = logging.getLogger("TDHF")
+logger = logging.getLogger("tdhf.methods.tdhf")
 class Operator:
   def __init__(self, mo_matrix=None, ao_matrix=None):
     if mo_matrix is None and ao_matrix is None:

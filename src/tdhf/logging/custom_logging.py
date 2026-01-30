@@ -40,10 +40,14 @@ def get_pyscf_verbosity(log_level: str) -> int:
 
 def setup_logging(log_level: str):
     """
-    Configure rich logging with the specified log level.
+    Configure logging for the tdhf library.
     
     Args:
         log_level: One of "WARNING", "INFO", "VERBOSE", or "DEBUG"
+    
+    Note:
+        This function configures logging for loggers starting with "tdhf.".
+        It uses RichHandler for pretty console output.
     """
     # Get the numeric log level
     if log_level not in LOG_LEVEL_MAP:
@@ -51,22 +55,31 @@ def setup_logging(log_level: str):
     
     numeric_level = LOG_LEVEL_MAP[log_level]
     
-    logging.basicConfig(
-        level=numeric_level,
-        format="%(message)s",
-        datefmt="[%X]",
-        handlers=[
-            RichHandler(
-                console=Console(color_system="auto"),
-                show_time=True,
-                show_level=True,
-                show_path=False,  # Show file paths for better debugging
-                rich_tracebacks=True,
-                markup=True,  # Enable markup globally
-            )
-        ],
-        force=True,  # Override any existing config
+    # Configure the tdhf logger (not the root logger)
+    tdhf_logger = logging.getLogger("tdhf")
+    tdhf_logger.setLevel(numeric_level)
+    
+    # Remove existing handlers to avoid duplicates
+    tdhf_logger.handlers.clear()
+    
+    # Add RichHandler
+    handler = RichHandler(
+        console=Console(color_system="auto"),
+        show_time=True,
+        show_level=True,
+        show_path=False,
+        rich_tracebacks=True,
+        markup=True,
     )
+    handler.setLevel(numeric_level)
+    
+    formatter = logging.Formatter("%(message)s", datefmt="[%X]")
+    handler.setFormatter(formatter)
+    
+    tdhf_logger.addHandler(handler)
+    
+    # Prevent propagation to root logger to avoid duplicate logs
+    tdhf_logger.propagate = False
 
     # Configure warning display based on log level
     warnings.simplefilter("default")

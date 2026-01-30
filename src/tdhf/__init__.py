@@ -25,6 +25,9 @@ from tdhf.methods.shared.results import SimulationResults
 from tdhf.methods.shared.calculable import Calculable
 from tdhf.methods.shared.pulse import Pulse
 
+# Expose logging utilities
+from tdhf.logging.custom_logging import setup_logging
+
 # Define what gets imported with "from tdhf import *"
 __all__ = [
     "tdhf",
@@ -32,5 +35,6 @@ __all__ = [
     "SimulationResults",
     "Calculable",
     "Pulse",
+    "setup_logging",
     "__version__",
 ]

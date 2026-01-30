@@ -9,21 +9,21 @@ from tdhf.methods.tdhf.td_hf import tdhf
 from tdhf.methods.tddft.td_dft import td_dft_simulation
 from tdhf.plotting.plotter import plot_simulation_results
 from tdhf.results.results import save_results, save_figure
-import tdhf.logging.custom_logging as c_logger
+from tdhf import setup_logging
 import logging
 
 
 
 if __name__ == "__main__":
-  c_logger.setup_logging(log_level="INFO")
+  setup_logging(log_level="INFO")
   
   # Generate JavaScript config from Python globals (ensures visualization uses correct paths)
   write_js_config()
   
   ic = InputConfig.from_yaml(yaml_path="input.yaml", do_validation=True)
   # Setup Logging & Warnings
-  c_logger.setup_logging(log_level=ic.log_level)
-  logger = logging.getLogger("MAIN")
+  setup_logging(log_level=ic.log_level)
+  logger = logging.getLogger("tdhf.main")
   
   logger.info(f"Starting simulation. Method: [bold cyan]{ic.simulation_method}[/]", extra={"markup": True})
   match ic.simulation_method:

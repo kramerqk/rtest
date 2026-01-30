@@ -111,6 +111,41 @@ print(results[0].data_handler.get_data("induced_dipole_x"))
 print(results[0].data_handler.get_data("induced_dipole_y"))
 ```
 
+### Enabling Logging
+
+You easily enable logging by calling `setup_logging`:
+
+<!-- **Option 1: Use the built-in helper (recommended for quick setup)** -->
+```python
+import logging
+from tdhf import setup_logging
+
+# Enable logging
+setup_logging("INFO")
+
+# Now run the simulation
+from tdhf import tdhf, SimulationConfig
+...
+```
+
+<!-- **Option 2: Configure logging yourself (for advanced users)**
+```python
+import logging
+
+# Basic configuration
+logging.basicConfig(level=logging.INFO)
+
+# Or configure just the tdhf logger
+logging.getLogger("tdhf").setLevel(logging.INFO)
+logging.getLogger("tdhf").addHandler(logging.StreamHandler())
+``` -->
+
+**Available log levels:**
+- `"WARNING"` - Only show warnings and errors
+- `"INFO"` - Show progress and important events (recommended)
+- `"VERBOSE"` - Show more detailed information
+- `"DEBUG"` - Show all debugging information
+
 ## Project Structure
 - `src/tdhf/analysis/` - Post-simulation analysis
 - `src/tdhf/config/` - Globals, config-handling of both CLI [`.yaml`] and library-usage

@@ -5,7 +5,7 @@ import logging
 
 from tdhf.methods.shared.data import DataHandler, Data
 # 1. Get Logger
-logger = logging.getLogger("OBSERVABLE")
+logger = logging.getLogger("tdhf.methods.calculable")
 
 class _CalculationInterval:
   """
