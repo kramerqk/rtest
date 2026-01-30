@@ -29,7 +29,7 @@ python3 -m venv venv
 source venv/bin/activate  # On Linux/macOS/WSL
 
 # install
-pip install --prefer-binary git+https://github.com/kramerqk/TDHF_Proto.git
+pip install --prefer-binary git+https://github.com/kramerqk/TDHF_Proto.git@feat/library
 ```
 
 **Note:** The `--prefer-binary` flag is recommended for PySCF, which is a dependency of the project.
@@ -38,7 +38,7 @@ pip install --prefer-binary git+https://github.com/kramerqk/TDHF_Proto.git
 
 To update to the latest version:
 ```bash
-pip install --upgrade --force-reinstall --no-deps git+https://github.com/kramerqk/TDHF_Proto.git
+pip install --upgrade --force-reinstall --no-deps git+https://github.com/kramerqk/TDHF_Proto.git@feat/library
 ```
 
 To check your current version:
