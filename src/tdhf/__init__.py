@@ -9,17 +9,21 @@ Functional Theory (TDDFT) methods.
 """
 
 __version__ = "0.0.1"
-__author__ = "tbd"  # Update this
+__author__ = "tbd"  # TODO
 
-# Expose main simulation functions for convenient import
+# Expose main simulation functions
 from tdhf.methods.tdhf.td_hf import tdhf
 from tdhf.methods.tddft.td_dft import td_dft_simulation
 
-# Expose configuration for library users
+# Expose configuration
 from tdhf.config.simulation_config import SimulationConfig
 
-# Note: InputConfig is for internal CLI use (main.py) and YAML loading.
-# Library users should use SimulationConfig instead.
+# Expose results
+from tdhf.methods.shared.results import SimulationResults
+
+# Expose calculables and pulses
+from tdhf.methods.shared.calculable import Calculable
+from tdhf.methods.shared.pulse import Pulse
 
 # Define what gets imported with "from tdhf import *"
 __all__ = [

@@ -39,7 +39,7 @@ pip install --prefer-binary git+https://github.com/kramerqk/TDHF_Proto.git
 ### Quick Start
 
 ```python
-from tdhf import tdhf, SimulationConfig
+from tdhf import tdhf, SimulationConfig, SimulationResults
 
 # Create a configuration using .create() (calculables, pulses, etc. set automatically)
 config = SimulationConfig.create(
@@ -50,9 +50,10 @@ config = SimulationConfig.create(
 )
 
 # Run the simulation
-results = tdhf(config)
+results: SimulationResults = tdhf(config)
 
 # Access the results
+print(results[0])
 print(results[0].data_handler.get_data("induced_dipole_x"))
 ```
 
