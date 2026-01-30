@@ -34,6 +34,18 @@ pip install --prefer-binary git+https://github.com/kramerqk/TDHF_Proto.git
 
 **Note:** The `--prefer-binary` flag is recommended for PySCF, which is a dependency of the project.
 
+### Updating
+
+To update to the latest version:
+```bash
+pip install --upgrade --force-reinstall git+https://github.com/kramerqk/TDHF_Proto.git
+```
+
+To check your current version:
+```bash
+pip show tdhf
+```
+
 ## Usage
 
 ### Quick Start
