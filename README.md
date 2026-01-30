@@ -22,14 +22,12 @@ Import and use RTEST in your Python scripts for programmatic control over simula
 
 ## Installation
 
-Install from source:
+Install directly from GitHub:
 ```bash
-git clone https://github.com/kramerqk/TDHF_Proto.git
-cd TDHF_Proto
-pip install --prefer-binary .
+pip install --prefer-binary git+https://github.com/kramerqk/TDHF_Proto.git
 ```
 
-**Note:** The `--prefer-binary` flag installs pre-compiled binaries for PySCF, which is much faster than building from source.
+**Note:** The `--prefer-binary` flag is recommended for PySCF, which is a dependency of the project.
 
 ## Usage
 
