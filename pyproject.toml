@@ -1,20 +1,68 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
 [project]
-name = "TDHF"
-description = "Time Dependend Hartree Fock"
+name = "tdhf"
+description = "Time Dependent Hartree Fock - Real Time Electronic Structure Theory"
 version = "0.0.1"
+requires-python = ">=3.10"
+authors = [
+  {name = "NotIPlayForFun"},
+  {name = "JumboSchreiner"},
+  {name = "kramerqk"},
+  {name = "FinnKorn"}
+]
+keywords = ["quantum chemistry", "TDHF", "TDDFT", "real-time", "electronic structure"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Science/Research",
+  "Topic :: Scientific/Engineering :: Chemistry",
+  "Topic :: Scientific/Engineering :: Physics",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+]
 dependencies = [
   "pyscf==2.11.0",
   "matplotlib==3.10.7",
+  "numpy",
+  "scipy",
   "pyyaml",
+  "pydantic",
   "rich",
-  "scipy"
+  "tqdm"
 ]
 readme = "README.md"
 # TODO: add licence
 
+[project.urls]
+Homepage = "https://github.com/kramerqk/TDHF_Proto"
+Documentation = "https://github.com/kramerqk/TDHF_Proto#readme"
+Repository = "https://github.com/kramerqk/TDHF_Proto"
+Issues = "https://github.com/kramerqk/TDHF_Proto/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+tdhf = [
+  "definitions/*.yaml",
+  "definitions/**/*.json",
+  "modules/*.yaml",
+  "modules/*.txt",
+]
+
 [tool.ruff]
 line-length = 100
 indent-width = 2
+exclude = [
+  "for_presentation/",
+  "guideline/",
+  "magnus_expansion_testing/",
+  "other/",
+]
 
 [tool.ruff.format]
 quote-style = "double"

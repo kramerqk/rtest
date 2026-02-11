@@ -12,9 +12,6 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install --prefer-binary pyscf
-          pip install pyyaml
-          pip install matplotlib
-          pip install pydantic
+          pip install --prefer-binary -e .
       - name: Run main.py
         run: python main.py

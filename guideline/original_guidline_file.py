@@ -238,7 +238,7 @@ if __name__ == "__main__":
   counter = 0
   for t in time:
     dm = step(tdhf.function, t, dm, dt)
-    iso = tdhf.induced_dipole_iso(dm=np.real(dm))
+    iso = tdhf.induced_dipole_iso(dm=np.real(dm)) # TODO why np.real?
     f = tdhf.get_laserpulse(time=t)
     ind_dip = (iso - init) * np.exp(-1.0 * 0.04 * t)
     value.append(ind_dip)
