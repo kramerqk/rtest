@@ -25,8 +25,8 @@ classifiers = [
   "Programming Language :: Python :: 3.12",
 ]
 dependencies = [
-  "pyscf==2.11.0",
-  "matplotlib==3.10.7",
+  "pyscf",
+  "matplotlib",
   "numpy",
   "scipy",
   "pyyaml",
