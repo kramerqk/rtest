@@ -26,7 +26,7 @@ class Propagator:
     #assert(self.advance() is not None)
     for n in range(N):
       if n < N - 1:
-        return self.advance() + (False,)
+        self.advance()
       else:
         return self.advance() + (True,)
 
@@ -55,7 +55,7 @@ class RungeKutta(Propagator):
     return self.u, self.t
 
 class AdaptiveTimestepPropagator(Propagator):
-  def __init__(self, f, safety_factor, min_dt, max_dt, tolerance, accept="high", exponent=None, func_kwargs={}):
+  def __init__(self, f, safety_factor, min_dt, max_dt, tolerance, accept="high", exponent=None, func_kwargs={}, mode="simulation"):
     self.f = f
     self.safety_factor = safety_factor
     self.min_dt = min_dt
@@ -65,6 +65,7 @@ class AdaptiveTimestepPropagator(Propagator):
     self.exponent = exponent
     self.dt = 0.01
     self.func_kwargs = func_kwargs
+    self.mode = mode
 
   def new_step_size(self, dt, local_error):
     """
@@ -91,8 +92,6 @@ class AdaptiveTimestepPropagator(Propagator):
 
     while loc_t < T:
       u_new, loc_error = self.advance()
-      print(loc_error)
-      print(self.tolerance)
       if loc_error < self.tolerance or self.dt < self.min_dt:
         n_acc += 1
         loc_t += self.dt
@@ -100,17 +99,13 @@ class AdaptiveTimestepPropagator(Propagator):
         self.u = u_new
         self.dt = self.new_step_size(self.dt, loc_error)
         self.dt = min(self.dt, T - loc_t, self.max_dt)
-        return self.u, self.t, False
+        if self.mode == "simulation":
+          return self.u, self.t, False
       else:
         n_rej += 1
         self.dt = self.new_step_size(self.dt, loc_error)
 
-      print(n_acc, n_rej)
-    return None, None, True
-
-    return ("done", "")
-
-    print(n_acc, n_rej)
+    return self.u, self.t, True
 
 class AdaptiveTimestepRungeKutta(AdaptiveTimestepPropagator):
   def set_method(self, method):

@@ -13,3 +13,4 @@ pyyaml
 pydantic
 rich
 tqdm
+pytest==9.0.2

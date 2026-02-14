@@ -32,7 +32,8 @@ dependencies = [
   "pyyaml",
   "pydantic",
   "rich",
-  "tqdm"
+  "tqdm",
+  "pytest"
 ]
 readme = "README.md"
 # TODO: add licence
@@ -67,3 +68,8 @@ exclude = [
 [tool.ruff.format]
 quote-style = "double"
 indent-style = "space"
+
+[tool.pytest.ini_options]
+minversion = "6.0"
+testpaths = ["tests"]
+pythonpath = ["src"] # adds 'src' directory to sys.path
