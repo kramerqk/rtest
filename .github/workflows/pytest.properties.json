@@ -1,5 +1,5 @@
 {
-    "name": "Run Pytest",
+    "name": "Pytest",
     "description": "Runs test cases inside 'tests' directory",
     "iconName": "octicon node",
     "categories": [
