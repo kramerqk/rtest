@@ -1,10 +1,12 @@
 <!-- Currently entirely Copilot-generated -->
-# RTEST: Real Time Electronic Structure Theory
 
 <img src="web/favicon.ico" width="50">
 
+# RTEST: Real Time Electronic Structure Theory
+
 ## Code Check
 ![Ruff Code Check](https://github.com/kramerqk/tdhf_proto/actions/workflows/ruff.yml/badge.svg)
+![Pytest](https://github.com/kramerqk/tdhf_proto/actions/workflows/pytest.yml/badge.svg)
 
 ## Overview
 RTEST is a Python package for real-time electronic structure theory simulations, implementing Time-Dependent Hartree-Fock (TDHF) and Time-Dependent Density Functional Theory (TDDFT) methods.

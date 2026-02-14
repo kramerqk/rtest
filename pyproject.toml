@@ -25,14 +25,15 @@ classifiers = [
   "Programming Language :: Python :: 3.12",
 ]
 dependencies = [
-  "pyscf==2.11.0",
-  "matplotlib==3.10.7",
+  "pyscf",
+  "matplotlib",
   "numpy",
   "scipy",
   "pyyaml",
   "pydantic",
   "rich",
-  "tqdm"
+  "tqdm",
+  "pytest"
 ]
 readme = "README.md"
 # TODO: add licence
@@ -67,3 +68,8 @@ exclude = [
 [tool.ruff.format]
 quote-style = "double"
 indent-style = "space"
+
+[tool.pytest.ini_options]
+minversion = "6.0"
+testpaths = ["tests"]
+pythonpath = ["src"] # adds 'src' directory to sys.path
