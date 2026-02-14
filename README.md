@@ -4,7 +4,6 @@
 
 # RTEST: Real Time Electronic Structure Theory
 
-## Code Check
 ![Ruff Code Check](https://github.com/kramerqk/tdhf_proto/actions/workflows/ruff.yml/badge.svg)
 ![Pytest](https://github.com/kramerqk/tdhf_proto/actions/workflows/pytest.yml/badge.svg)
 
