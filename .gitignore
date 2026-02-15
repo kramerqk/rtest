@@ -28,9 +28,6 @@ input[0-9]*.yaml
 # ignore venv
 .venv/
 
-# ignore Code explanation
-code_explanation.md
-
 # ignore any folders in /out, not files
 out/*/
 
