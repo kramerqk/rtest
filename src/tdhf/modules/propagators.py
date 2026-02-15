@@ -4,34 +4,73 @@ from math import isnan, isinf
 from scipy.linalg import expm, norm
 from typing import Any, List
 
+"""
+Implements the following propagator:
+- fixed timestep explicit runge kutta propagator
+- adaptive timestep runge kutta propagator using an embedded approach
+- magnus expansion
+
+The density evolution in our simulation is given by the Von Neumann equation,
+a first-order explicit ordinary differential equation:
+
+dp/dt = -(i/hbar) * [H, p]
+
+Here, the left side refers to the partial derivative wrt. t
+Therefore, we are interested in solving equations of the form
+
+y'(t) = f(t,y)
+
+In the code below, these variable names are used, furthermore, the initial
+value condition is written as y(t0) = y0
+
+The 'Propagator' class and it's childs are derived from [sundnes2024]
+"""
+
+#########################
+# PROPAGATOR BASE CLASS #
+#########################
+
 class Propagator:
   """
-  This class is adapted from [sundnes2024]
+  Base class for propagators, assumes that child provides
+  an 'advance' function to perform propagation steps
+
+  Parameters:
+  - f: f(t,y)
+  - dt: step width
+  - t_end: end of the propagation interval [t0, t_end]
+  - func_kwargs: kwargs that are given to f(t,y)
   """
-  def __init__(self, f, dt, func_kwargs={}):
+  def __init__(self, f, dt, t_end, func_kwargs={}):
     self.f = f
     self.dt = dt
+    self.t_end = t_end
     self.func_kwargs = func_kwargs
 
-  def set_initial_condition(self, u0, t0):
-    self.u = u0
+  def set_initial_condition(self, t0, y0):
+    """
+    Sets the initial condition y(t0) = y0
+    """
     self.t = t0
+    self.y = y0
 
-  def solve(self, T):
-    assert hasattr(self, "u"), "No intial condition set"
+  def solve(self):
+    """
+    Returns y(t_end)
+    """
 
-    N = int((T - self.t) / self.dt)
-    if N < 1:
-      return self.advance() + (False,)
-    #assert(self.advance() is not None)
-    for n in range(N):
-      if n < N - 1:
-        self.advance()
-      else:
-        return self.advance() + (True,)
+    n = int((self.t_end - self.t) / self.dt) # number of timesteps
+    for _ in range(n):
+      self.advance()
+    
+    return self.y
 
   def advance(self):
-    raise NotImplementedError("Base class has no 'advance' function")
+    raise NotImplementedError("Base class has no function 'advance'.")
+
+##############################
+# FIXED TIMESTEP RUNGE-KUTTA #
+##############################
 
 class RungeKutta(Propagator):
   
@@ -39,40 +78,73 @@ class RungeKutta(Propagator):
     self.bt = ButcherTableau(method)
 
   def advance(self):
-    u, f, t, dt = self.u, self.f, self.t, self.dt
+    """
+    Perform a single propagation step of size dt
+
+    Returns
+    - (y, t+dt, status) where y = y(t+dt) and status if true
+      if the propagation has reached or passed t_end
+    """
+    if not hasattr(self, "bt"):
+      raise RuntimeError("Runge-Kutta method not set, call set_method() first.")
+    if not hasattr(self, "y"):
+      raise RuntimeError("No intial condition set, \
+                          call set_initial_condition() first.")
+
+    f, t, y, dt = self.f, self.t, self.y, self.dt
     bt = self.bt
+    
+    # Calculate all slopes, e.g.
+    # Euler method -> Correction slope via left endpoint rule
+    # Heun method  -> Correction slope via trapezoid rule
     k = []
-
     for s in range(bt.stage):
-      k_s = f(t + bt.c[s] * dt, \
-              u + dt * sum([bt.a[s][j]*k[j] for j in range(bt.stage) \
-              if bt.a[s][j] != 0]), **self.func_kwargs) # only works for ERK
-      k.append(k_s)
+      k_i = f(t + bt.c[s] * dt, \
+              y + dt * sum([bt.a[s][j]*k[j] for j in range(bt.stage) \
+              if bt.a[s][j] != 0]), **self.func_kwargs)
+      k.append(k_i)
 
-    self.u =  u + self.dt * sum([bt.b[i]*k[i] for i in range(bt.stage)])
+    # Calculate weighted sum of all slopes
+    self.y =  y + self.dt * sum([bt.b[i]*k[i] for i in range(bt.stage)])
     self.t = self.t + self.dt
-    assert((self.u is not None) and (self.t is not None))
-    return self.u, self.t
+
+    return self.y, self.t, self.t >= self.t_end
+
+###########################################
+# ADAPTIVE TIMESTEP PROPAGATOR BASE CLASS #
+###########################################
 
 class AdaptiveTimestepPropagator(Propagator):
-  def __init__(self, f, safety_factor, min_dt, max_dt, tolerance, accept="high", exponent=None, func_kwargs={}, mode="simulation"):
-    self.f = f
+  def __init__(self, f, t_end, safety_factor, min_dt, max_dt, tolerance, \
+               accept=0, exponent=None, func_kwargs={}):
+    """
+    Implements an embedded adaptive timestep runge kutta propagator
+
+    Parameters:
+    - safety_factor, min_dt, max_dt, tolerance as they are used in 
+      eq. 4.4 in [sundnes2024]
+    - accept: 0 to use the approximation of the lower-order method or
+              1 to use the approximation of the higher-order method
+              (-> local extrapolation)
+    """
+    super().__init__(f, 0, t_end, func_kwargs) # min_dt as start value for dt
     self.safety_factor = safety_factor
     self.min_dt = min_dt
     self.max_dt = max_dt
     self.tolerance = tolerance
     self.accept = accept
     self.exponent = exponent
-    self.dt = 0.01
-    self.func_kwargs = func_kwargs
-    self.mode = mode
 
-  def new_step_size(self, dt, local_error):
+  def _new_step_size(self, dt, local_error):
     """
-    Calculates new step size according to eq. 4.4
+    Calculates a new step size according to eq. 4.4 in [sundnes2024]
     """
     if isnan(local_error) or isinf(local_error):
       return self.min_dt
+    
+    # Avoid divsion by zero
+    if local_error <= 0:
+      return self.max_dt
 
     if self.exponent is None:
       exponent = (1 / (self.bt.stage + 1))
@@ -80,57 +152,96 @@ class AdaptiveTimestepPropagator(Propagator):
       exponent = self.exponent
 
     new_dt = self.safety_factor * (self.tolerance / local_error) ** exponent * dt
-    return  min(max(new_dt, self.min_dt), self.max_dt)
+    return min(max(new_dt, self.min_dt), self.max_dt)
 
-  def set_initial_condition(self, u0, t0):
-    self.u = u0
-    self.t = t0
+  def solve(self):
+    """
+    Returns y(t_end)
+    """
+    y, *_  = self.advance(intermediate_returns=False)
+    return y
 
-  def solve(self, T):
-    loc_t = self.t
-    n_acc, n_rej = 0, 0
-
-    while loc_t < T:
-      u_new, loc_error = self.advance()
-      if loc_error < self.tolerance or self.dt < self.min_dt:
-        n_acc += 1
-        loc_t += self.dt
-        self.t = loc_t
-        self.u = u_new
-        self.dt = self.new_step_size(self.dt, loc_error)
-        self.dt = min(self.dt, T - loc_t, self.max_dt)
-        if self.mode == "simulation":
-          return self.u, self.t, False
-      else:
-        n_rej += 1
-        self.dt = self.new_step_size(self.dt, loc_error)
-
-    return self.u, self.t, True
+#################################
+# ADAPTIVE TIMESTEP RUNGE-KUTTA #
+#################################
 
 class AdaptiveTimestepRungeKutta(AdaptiveTimestepPropagator):
   def set_method(self, method):
     self.bt = ButcherTableau(method)
 
-  def advance(self):
-    u, f, t, dt = self.u, self.f, self.t, self.dt
+  def advance(self, intermediate_returns=True):
+    """
+    Performs a single propagation step
+
+    This function can be considered as a wrapper that calls '_advance_attempt'
+    until the local error is smaller than set tolerance or the minimum
+    step size is reached
+
+    Parameters:
+    - intermediate_returns: if true, return after each successful propagation
+                            step, otherwise it returns the final value at
+                            t_end
+    Returns:
+    - (y, t+dt, status) where y = y(t+dt) and status is true
+      if the propagation has reached or passed t_end
+    """
+    if not hasattr(self, "bt"):
+      raise RuntimeError("Runge-Kutta method not set, call set_method() first.")
+    if not hasattr(self, "y"):
+      raise RuntimeError("No intial condition set, \
+                          call set_initial_condition() first.")
+    local_t = self.t
+
+    while local_t < self.t_end:
+      y_new, local_error = self._advance_attempt()
+      if local_error < self.tolerance or self.dt < self.min_dt:
+        # accept propagation step
+        local_t += self.dt
+        self.t = local_t
+        self.y = y_new
+        self.dt = self._new_step_size(self.dt, local_error)
+        self.dt = min(self.dt, self.t_end - local_t, self.max_dt)
+        if intermediate_returns:
+          return self.y, self.t, False
+      else:
+        # reject propagation step -> decrease dt
+        self.dt = self._new_step_size(self.dt, local_error)
+
+    return self.y, self.t, True
+
+  def _advance_attempt(self):
+    """
+    Performs a potential propagation step and returns y(t+dt) together
+    with the error estimate
+
+    Returns:
+    - (y, error) where y is an approximation of the lower-order
+      or higher-order method and error is the error estimate
+    """
+    f, t, y, dt = self.f, self.t, self.y, self.dt
     bt = self.bt
+
+    # Calculate all slopes, e.g.
+    # Euler method -> Correction slope via left endpoint rule
+    # Heun method  -> Correction slope via trapezoid rule
     k = []
-
     for s in range(bt.stage):
-      k_s = f(t + bt.c[s] * dt, \
-              u + dt * sum([bt.a[s][j]*k[j] for j in range(bt.stage) \
-              if bt.a[s][j] != 0]), **self.func_kwargs) # only works for ERK
-      k.append(k_s)
+      k_i = f(t + bt.c[s] * dt, \
+              y + dt * sum([bt.a[s][j]*k[j] for j in range(bt.stage) \
+              if bt.a[s][j] != 0]), **self.func_kwargs)
+      k.append(k_i)
 
-    low = self.u + self.dt * sum([bt.b_hat[i]*k[i] for i in range(bt.stage)])
-    high = self.u + self.dt * sum([bt.b[i]*k[i] for i in range(bt.stage)])
+    # Calculate approximation for higher-order and lower-order method
+    # The difference between these two give an error estimate
+    low = self.y + self.dt * sum([bt.b_hat[i]*k[i] for i in range(bt.stage)])
+    high = self.y + self.dt * sum([bt.b[i]*k[i] for i in range(bt.stage)])
     error = np.linalg.norm(high - low)
 
-    if self.accept == "low":
-      return low, error
-    else:
-      return high, error
+    return [low, high][self.accept], error
 
+####################
+# MAGNUS EXPANSION #
+####################
 
 class MagnusSCF(Propagator):
   """
