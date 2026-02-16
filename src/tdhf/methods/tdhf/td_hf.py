@@ -1,188 +1,27 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
+
+import sys
 import copy
+import numpy as np
+import logging
 from typing import List
 from typing_extensions import Literal
-import numpy as np
 
-from pyscf import ao2mo
-
-from pyscf import gto, scf
+from pyscf import ao2mo, gto, scf
 
 from tdhf.config.simulation_config import SimulationConfig
 from tdhf.methods.shared.data import DataHandler
 from tdhf.methods.shared.progress import generate_progress_bar_object, fmt_compact2
 from tdhf.methods.shared.results import SimulationResults
 from tdhf.modules.propagators import RungeKutta, AdaptiveTimestepRungeKutta, MagnusSCF
-
-import sys
-from tdhf.config.globals import PROJECT_ROOT, AU_TO_FS
-
-sys.path.append(str(PROJECT_ROOT))
-#from settings import Cfg
-#from visualization.threejs_dm import visualize_density_threejs
+from tdhf.config.globals import AU_TO_FS
 from tdhf.config.input_config import InputConfig
 from tdhf.methods.shared.pulse import Pulse
-import tdhf.methods.shared.runtime_globals as runtime_globals
+from tdhf.modules.operators import Operator, DipoleOperator
+from tdhf.methods.shared.shared import *
 
-# from TDHF_Proto.modules import propagators
-# from TDHF_Proto.methods.tdhf import tdhf_config
-
-import logging
 # 1. Get Logger
 logger = logging.getLogger("tdhf.methods.tdhf")
-class Operator:
-  def __init__(self, mo_matrix=None, ao_matrix=None):
-    if mo_matrix is None and ao_matrix is None:
-      raise ValueError("Either mo_matrix or ao_matrix must be provided.")
-    self.mo_matrix = mo_matrix
-    self.ao_matrix = ao_matrix
-
-class DipoleOperator:
-  """Operator that also has an init value attribute"""
-
-  def __init__(self, operator: Operator, init_values: list[float] = None):
-    self.operator = operator
-    self.init_values = init_values
-"""   def __init__(self, mo_matrix=None, ao_matrix=None, init_value=None):
-    super().__init__(mo_matrix=mo_matrix, ao_matrix=ao_matrix)
-    self.init_value = init_value """
-
-def mo_to_ao_dm(rt, dm_mo):
-  C = rt.mo_coeff
-  return C @ dm_mo @ C.T.conj()
-
-def update_fock(
-  hcore: np.ndarray, 
-  eri_mo: np.ndarray, 
-  dm: np.ndarray, 
-  dipole_operator: DipoleOperator, 
-  laser_pulses: List[Pulse], 
-  t: float,
-  mean_field,
-  DFT: bool
-  ) -> np.ndarray:
-  """
-  Docstring for update_fock
-  
-  :param hcore: Matrix containing hcore integrals in MO basis: hcore[p,q] = <p|H^elec|q>
-  :type hcore: np.ndarray
-  :param eri_mo: 4d Matrix containing electron repulsion integrals in MO basis: eri_mo[p,q,r,s] = (pq|rs)
-  :type eri_mo: np.ndarray
-  :param dm: Density matrix in MO basis: dm[p,q] = <p|rho|q>
-  :type dm: np.ndarray
-  :param dipole_operator: Dipole operator in MO basis: dipole_operator[x/y/z,p,q] = <p|mu_{x/y/z}|q>
-  :type dipole_operator: DipoleOperator
-  :param laser_pulses: List of laser pulses: each pulse defines an intensity along an axis at time t
-  :type laser_pulses: List[Pulse]
-  :param t: Time t at which to evaluate the Fock matrix
-  :type t: float
-  :return: Updated Fock matrix: F[p,q] = <p|F|q>
-  :rtype: np.ndarray
-  """
-  if DFT:
-    # For DFT, we need to calculate the effective potential V_eff from the density matrix
-    # Convert dm from MO to AO basis
-    dm_ao = mo_to_ao_dm(mean_field, dm_mo=dm)
-    # Get V_eff in AO basis
-    veff_ao = mean_field.get_veff(dm=dm_ao)
-    # Convert V_eff back to MO basis
-    veff_mo = np.einsum("ab,ap,bq->pq", veff_ao, mean_field.mo_coeff, mean_field.mo_coeff, optimize="optimal")
-    # Construct Fock matrix
-    fock = np.array(hcore, dtype="complex")
-    fock += veff_mo
-  else:
-    # CALCULATE FOCK FROM CURRENT (at time t) DM
-
-    # add hcore (depends on basis functions only)
-    fock = np.array(hcore, dtype="complex")  # TODO make global so reuse memory
-    # add Coulomb term
-    fock += np.einsum("pqrs,pq->rs", eri_mo, dm)
-    # add Exchange term
-    fock -= 0.5 * np.einsum("prqs,pq->rs", eri_mo, dm)
-    # add Laser interaction
-    # (add dipole operator matrix, because H with electric field is
-    # H_old + E(t)*mu which, when expressed in basis form, is
-    # F = H_old_matrix - E(t)*mu_matrix)
-
-  # CALC LASER FIELD INTENSITY AT TIME T
-  total_laser_E_x = 0.0
-  total_laser_E_y = 0.0
-  total_laser_E_z = 0.0
-  for pulse in laser_pulses:
-    match pulse.axis:
-      case "x":
-        # logger.debug("matched x")
-        total_laser_E_x += pulse.get_laserpulse(t)
-      case "y":
-        # logger.debug("matched y")
-        total_laser_E_y += pulse.get_laserpulse(t)
-      case "z":
-        # logger.debug("matched z")
-        total_laser_E_z += pulse.get_laserpulse(t)
-        
-  # logger.debug energies such that we can see if htey are != 0 even if they are extremely small with high precision
-  # logger.debug(f"DEBUG: total_laser_E_x at time {t}: {total_laser_E_x:.10e}")
-  # logger.debug(f"DEBUG: total_laser_E_y at time {t}: {total_laser_E_y:.10e}")
-  # logger.debug(f"DEBUG: total_laser_E_z at time {t}: {total_laser_E_z:.10e}")
-
-
-  fock += -1.0 * total_laser_E_x * dipole_operator.operator.mo_matrix[0, :, :]  # interaction along x-axis
-  fock += -1.0 * total_laser_E_y * dipole_operator.operator.mo_matrix[1, :, :]  # interaction along y-axis
-  fock += -1.0 * total_laser_E_z * dipole_operator.operator.mo_matrix[2, :, :]  # interaction along z-axis
-
-  return fock
-
-
-# DEF FOCK-DM COMMUTATOR FUNCTION
-
-
-def dm_differential_eq_from_EOM(t, dm, mean_field, DFT, *args, **kwargs):
-  """
-  Updates Fock, calculates dm/dt using new fock. This can be used by propagator to propagate dm.
-  
-  In atomic units appears to be.
-  """
-  # fock = kwargs.get("fock")
-
-  hcore = kwargs.get("hcore")
-  eri_mo = kwargs.get("eri_mo")
-  dipole_operator = kwargs.get("dipole_operator")
-  laser_pulses = kwargs.get("laser_pulses")
-
-  if hcore is None or eri_mo is None or dipole_operator is None or laser_pulses is None:
-    raise ValueError(
-      f"hcore, eri_mo, dipole_operator, and laser_pulses must be provided as keyword arguments. \
-                     Currently missing: {', '.join([name for name, val in [('hcore', hcore), ('eri_mo', eri_mo), ('dipole_operator', dipole_operator), ('laser_pulses', laser_pulses)] if val is None])}"
-    )
-
-  # fock = update_fock(
-  #   hcore=hcore,
-  #   eri_mo=eri_mo,
-  #   dm=dm,
-  #   dipole_operator=dipole_operator,
-  #   laser_pulses=laser_pulses,
-  #   t=t,
-  #   mean_field =mean_field,
-  #   DFT=DFT
-  # )
-  
-  fock = runtime_globals.get_variable("fock_matrix", error_if_missing=True)
-
-  if fock is None:
-    if len(args) > 0:
-      fock = args[0]
-    else:
-      raise ValueError("Fock matrix must be provided as a keyword argument.")
-
-  # CALCULATE FOCK DM COMMUTATOR
-
-  commutator = fock @ dm - dm @ fock
-
-  # CALCULATE TIME DERIVATIVE OF DM
-
-  dm_dt = -1.0j * commutator
-
-  return dm_dt
 
 def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] = []) -> SimulationResults:
   """Time-Dependent Hartree-Fock Simulation for H2 molecule under a Gaussian laser pulse
@@ -191,8 +30,6 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
     time_frame (int): number of time steps
   Returns:
   """
-  
-  # debug_list = []
 
   # copy ic to save in results
   ic_copy = copy.deepcopy(ic)
@@ -203,13 +40,9 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
   # Setup Simulation method using von neumann equation:
   #if true -> use DFT, else HF
   #DFT = ic.use_DFT
-  if ic.simulation_method == "dft":
-    DFT = True
-  else:
-    DFT = False
+  DFT = False
     
   # DEFINE MOLECULE
-
   mol = gto.Mole()  # NOTE: Gaussian Type Orbitals
   from tdhf.logging.custom_logging import get_pyscf_verbosity
   mol.verbose = get_pyscf_verbosity(ic.log_level)
@@ -231,31 +64,11 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
   )  # NOTE: Create density matrix (Diagonal) <-- from Orbital Occupancy (1D array)
 
   # INIT DM
-
   dm = np.array(dm0, dtype="complex")
-
-  """   
-  out_dir = "./out"
-
-  rho0, _ = visualize_density_threejs(
-    mol=mol,
-    C_mo=mean_field.mo_coeff,
-    D_mo=dm0,  # your MO-basis density matrix
-    out_dir=out_dir,
-    nx=60,
-    ny=60,
-    nz=60,
-    padding=3.0,
-    symmetrize=True,
-    normalize=True,
-    stem="density_initial",
-  )
-  logger.info("Wrote assets to", out_dir) """
 
   n_mo = mean_field.mo_coeff.shape[1]
 
   # CONVERT ERIs and HCORE AO TO MO BASIS
-
   eri_mo = ao2mo.incore.full(mean_field._eri, mean_field.mo_coeff)
   eri_mo = ao2mo.restore(1, eri_mo, n_mo)  # shape (nmo, nmo, nmo, nmo)
 
@@ -268,11 +81,6 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
   # CALCULATE
 
   # PREPARE OPERATORS FOR OBSERVABLES IN MO BASIS
-
-  # for observable in cfg.observables:
-  #   match observable.name:
-  #     case "induced_dipole":
-  # calc_spectrum = True
   if ic.approximate_absorption_spectrum or ic.calculate_absorption_spectrum or any(
     calculable.name.startswith("induced_dipole") for calculable in ic.calculables
   ):
@@ -295,11 +103,8 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
         -1.0 * np.einsum("ij,ij->", _dipole_operator_mo[2, :, :], dm0),
       ]
     )
-    runtime_globals.set_variable("dipole_operator", dipoles_operator)
-    # globals.dipole_operator = dipoles_operator
 
   # DEF TIME ARRAY
-
   time = np.arange(0.0, ic.timeframe+ic.dt, ic.dt)
 
   # TIME LOOP
@@ -307,6 +112,9 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
   t_start = float(time[0]) if len(time) else 0.0
   t_end = float(time[-1]) if len(time) else 0.0
   t_end_fs = t_end * AU_TO_FS
+
+  # allocat fock matrix space
+  fock = np.zeros_like(hcore, dtype="complex")
 
   with generate_progress_bar_object(time_units="fs", bar_width=30) as progress:
     task = progress.add_task(
@@ -330,6 +138,7 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
       "dipole_operator": dipoles_operator,
       "laser_pulses": ic.pulses,
       "DFT": DFT,
+      "fock": fock
       }
     match ic.propagation_type:
       case "rk":
@@ -356,14 +165,10 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
     if hasattr(propagator, "set_method"):
       propagator.set_method(ic.propagation_method)
 
-    # for t_idx, t in enumerate(time, description="[cyan]Propagating[/]")):  # TODO fix dt issue
-
     # Initial density matrix is saved in AO for the calculation
     # of density differences in the cubefile
     dm0_ao = mo_to_ao_dm(mean_field, dm0)
 
-    # allocat fock matrix space
-    runtime_globals.set_variable("fock_matrix", np.zeros_like(hcore, dtype="complex"))
 
     t = t_start
     t_idx = 0
@@ -380,24 +185,24 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
       progress.advance(task)
       # PROPAGATE DM
       if ic.propagation_type == "magnus":
-        dm, t, fock = propagator.advance()
-        runtime_globals.get_variable("fock_matrix")[:] = fock  # update global fock matrix
+        dm, t, local_fock = propagator.advance()
       else:
         dm, t, finished = propagator.advance()
-        fock = update_fock(
+        local_fock = update_fock(
           hcore=hcore,
           eri_mo=eri_mo,
           dm=dm,
-          dipole_operator=runtime_globals.get_variable("dipole_operator"),
+          dipole_operator=dipoles_operator,
           laser_pulses=ic.pulses,
           mean_field=mean_field,
           t=t,
           DFT=DFT
         )
-        runtime_globals.get_variable("fock_matrix")[:] = fock  # update global fock matrix
+      
+      fock[:] = local_fock
 
-        if finished:
-          break
+      if finished:
+        break
 
       #### SAVE CUBEFILES ####
       if ic.save and t_idx % ic.frames_interval == 0:
@@ -409,8 +214,8 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
       
       def calc_induced_dipole_along_axis(axis: str) -> float:
         axis_map = {"x": 0, "y": 1, "z": 2}
-        dipole_along_axis = -1.0 * np.einsum("ij,ij->", runtime_globals.get_variable("dipole_operator").operator.mo_matrix[axis_map[axis], :, :], np.real(dm)) # TODO why np.real?
-        induced_dipole_along_axis = dipole_along_axis - runtime_globals.get_variable("dipole_operator").init_values[axis_map[axis]]
+        dipole_along_axis = -1.0 * np.einsum("ij,ij->", dipoles_operator.operator.mo_matrix[axis_map[axis], :, :], np.real(dm)) # TODO why np.real?
+        induced_dipole_along_axis = dipole_along_axis - dipoles_operator.init_values[axis_map[axis]]
         return induced_dipole_along_axis
       
       for calculable in ic.calculables:
@@ -432,8 +237,6 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
               point=[t, induced_dipole_along_axis_decayed],
             )
 
-      # ic.cubefile_generator.write_metadata()
-      
       if ic.approximate_absorption_spectrum or ic.calculate_absorption_spectrum:
         # make sure induced dipole is stored along relevant axes
         for axis in ["x", "y", "z"]:
@@ -468,14 +271,6 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
         pulses_y = [ic.pulses[i].get_laserpulse(t) for i in range(len(ic.pulses)) if ic.pulses[i].axis == "y"]
         pulses_z = [ic.pulses[i].get_laserpulse(t) for i in range(len(ic.pulses)) if ic.pulses[i].axis == "z"]
         
-        # pulse_history_x = globals.get_variable("pulse_history_x", create_if_missing=[])
-        # pulse_history_y = globals.get_variable("pulse_history_y", create_if_missing=[])
-        # pulse_history_z = globals.get_variable("pulse_history_z", create_if_missing=[])
-        
-        # pulse_history_x.append([t, pulses_x])
-        # pulse_history_y.append([t, pulses_y])
-        # pulse_history_z.append([t, pulses_z])
-        
         # TODO add as additional_info the names of the pulses as saved in point in the order they are saved
         results.data_handler.add_data_point(
           name="pulse_history_x",
@@ -493,10 +288,8 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
           create_if_missing=True,
         )
         
-        # pulse_history_last = [ic.pulses[i].get_laserpulse(t) for i in range(len(ic.pulses))]
       else:
         pass
-        # pulse_history_last = "(not saved)"
         
       
       #######benchmarks
@@ -511,77 +304,6 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
         create_if_missing=True,
       )
       
-
-      #######
-
-      # get_energy = True
-      # if get_energy:
-      #   # energy = np.einsum("ij,ji->", fock, dm).real maybve also work?
-      #   energy = 0.5 * np.trace(hcore @ dm + fock @ dm) + mean_field.energy_nuc()
-      #   if ic.log_level in ["VERBOSE", "DEBUG"]:
-      #     # logger.debug_extra(
-      #     #    "-> Time - %.3f - Field - %.3f - Dipole - %.3f - Energy - %.3f"
-      #     #    .format(t, observable_values[-1][2], observable_values[-1][1], energy)
-      #     # )
-      #     # pulse_history_last = "(not saved)"
-      #     # if globals.get_variable("pulse_history", error_if_missing=False) is not None:
-      #     #   pulse_history_last = globals.get_variable("pulse_history")[-1]
-          
-      #     induced_dipoles = []
-      #     for axis in [0,1,2]:
-      #       axis_map = {0: "x", 1: "y", 2: "z"}
-      #       induced_dipole_axis = results.data_handler.get_data(f"induced_dipole_{axis_map[axis]}", error_if_missing=False, type="List")
-      #       if induced_dipole_axis is not None:
-      #         induced_dipoles.append(induced_dipole_axis[-1][1]) # None if missing
-      #       else:
-      #         induced_dipoles.append(None)
-              
-      #     dipoles_str = r"\[" # because rich would interpret [ as starting a markup tag
-      #     dipoles_str += ", ".join(
-      #       "(not saved)" if x is None else f"{float(x):.6g}"
-      #       for x in induced_dipoles
-      #     )
-      #     dipoles_str += r"]"
-          
-          # Pretty multi-line status message
-          # e = energy
-          # energy_str = (
-          #   f"{float(np.real(e)):.6g}{float(np.imag(e)):+.3g}j"
-          #   if np.iscomplexobj(e) and abs(np.imag(e)) > 0
-          #   else f"{float(np.real(e)):.6g}"
-          # )
-
-          # TODO add DEBUG_EXTRA level to logger
-          # msg = "\n".join(
-          #   [
-          #     "TDHF step:",
-          #     f"  Time   : {t:.3f} a.u.",
-          #     f"  Field  : {pulse_history_last} a.u.",
-          #     f"  Dipoles: {dipoles_str} a.u.  (x, y, z)",
-          #     f"  Energy : {energy_str} a.u.",
-          #   ]
-          # )
-          # logger.debug_extra(msg)
-          # logger.debug_extra(
-          #   f"-> Time - {t:.3f} a.u. - Field - {pulse_history_last} a.u. - Dipoles x, y, z - "
-          #   f"{dipoles_str} a.u. - Energy - {energy:.3f} a.u."
-          # )
-  
-  # # plot debug list
-  # import matplotlib.pyplot as plt
-  # fig, ax = plt.subplots()
-  # for axis in ["x", "y", "z"]:
-  #   if axis not in ["z"]:
-  #     continue
-  #   times = [item[1] for item in debug_list if item[0] == axis]
-  #   dipoles = [item[2] for item in debug_list if item[0] == axis]
-  #   ax.plot(times, dipoles, label=f"induced_dipole_{axis}")
-  # ax.set_xlabel("Time (a.u.)")
-  # ax.set_ylabel("Induced Dipole (a.u.)")
-  # ax.set_title("Induced Dipole vs Time")
-  # ax.legend()
-  # plt.show()
-
   #### SAVE METADATA FOR CUBEFILES ####
   if ic.save:
     ic.cubefile_generator.write_metadata(ic.simulation_method,ic.propagation_method,ic.timeframe,ic.frames_interval)
