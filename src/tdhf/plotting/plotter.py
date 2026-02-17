@@ -3,8 +3,7 @@ from typing import List, Optional, Tuple
 import matplotlib.pyplot as plt
 import math
 import logging
-import tdhf.methods.shared.runtime_globals as runtime_globals
-from tdhf.config.globals import AU_TO_FS, HA_TO_EV
+from tdhf.config.globals import AU_TO_FS, HA_TO_EV, EV_UM
 from tdhf.config.input_config import InputConfig
 import tdhf.methods.shared.data as Data
 from tdhf.methods.shared.pulse import Pulse
@@ -520,7 +519,7 @@ def plot_results(
 
       # Under-plot in wavelength [µm]
       ax_um = left_axes[r + 1]
-      ev_um = float(getattr(runtime_globals, "EV_UM", 1.239841984))
+      ev_um = EV_UM
       xy_um = [(ev_um / xe, yi) for xe, yi in zip(x_ev, y) if xe is not None and xe != 0.0]
 
       if not xy_um:

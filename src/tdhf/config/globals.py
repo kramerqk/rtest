@@ -11,6 +11,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 AU_TO_FS = 0.024188843265864  # https://en.wikipedia.org/wiki/Atomic_units
 HA_TO_EV = 27.2114  # Hartree to eV conversion
 SPEED_OF_LIGHT = 137.03599908410834  # Speed of light in atomic units
+EV_UM = 1.239841984
 
 # -- Tmp directories for presentation
 FOR_PRESENTATION_DIR = PROJECT_ROOT / "for_presentation"
