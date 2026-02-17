@@ -1,9 +1,8 @@
 import numpy as np
 from typing import List
-from typing_extensions import Literal
 
 from tdhf.methods.shared.pulse import Pulse
-from tdhf.modules.operators import Operator, DipoleOperator
+from tdhf.modules.operators import DipoleOperator
 
 """
 ==================
@@ -17,49 +16,34 @@ All of them take a an instance of 'results' and append their
 corresponding information
 """
 
-def save_induced_dipoles(ic, results, dipoles_operator, dm, t):
-  for calculable in ic.calculables:
-    match calculable.name:
-      case "induced_dipole_x" | "induced_dipole_y" | "induced_dipole_z":
-        # Calculate induced dipole along each axis
-        # and save it in 'results' 
-
-        if not calculable.is_time_to_calculate(current_time=t):
-          continue
-
-        axis_name = calculable.name[-1]  # get x/y/z
-        axis = int(chr(ord(axis_name)-72))
-        induced_dipole_along_axis_decayed = dipoles_operator.get_decayed_induced_dipole_along_axis(axis,t,dm)
-        results.data_handler.add_data_point(
-          name=f"induced_dipole_{axis_name}",
-          point=[t, induced_dipole_along_axis_decayed],
-        )
-
-def save_absorption_induced_dipoles(ic, results, dipoles_operator, dm, t):
-  for axis_name in ["x", "y", "z"]:
-    # Only store relevant dipole axis for this run
-    if ic.calculate_absorption_spectrum:
-      print(absorption_dipole_store_axes)
-      if axis_name not in absorption_dipole_store_axes:
-        continue
+def save_induced_dipoles(axes, results, dipoles_operator, dm, t, prefix=""):
+  for axis in axes:
     # Reuse previous calculation if possible
-    induced_dipole_along_axis_stored = results.data_handler.get_data(f"induced_dipole_{axis_name}", error_if_missing=False, type="List")
-    if induced_dipole_along_axis_stored is not None:
-      if t == induced_dipole_along_axis_stored[-1][0]:
+    induced_dipole_along_axis_stored = results.data_handler\
+                                       .get_data(f"induced_dipole_{axis}", \
+                                       error_if_missing=False, type="List")
+    if induced_dipole_along_axis_stored is not None \
+      and t == induced_dipole_along_axis_stored[-1][0]:
         induced_dipole_along_axis_decayed = induced_dipole_along_axis_stored[-1][1]
     else:
-      axis = int(chr(ord(axis_name)-72))
-      induced_dipole_along_axis_decayed = dipoles_operator.get_decayed_induced_dipole_along_axis(axis,t,dm)
+      # Otherwise get result from calculation
+      axis_id = int(chr(ord(axis)-72)) # Convert char to int ('x' -> 0, etc.)
+      induced_dipole_along_axis_decayed = dipoles_operator\
+        .get_decayed_induced_dipole_along_axis(axis_id,t,dm)
 
+    # Append induced dipole to results
     results.data_handler.add_data_point(
-      name=f"absorption_induced_dipole_{axis_name}",
+      name=f"{prefix}induced_dipole_{axis}",
       point=[t, induced_dipole_along_axis_decayed],
     )
 
 def save_pulse_history(ic, results, t):
-  pulses_x = [ic.pulses[i].get_laserpulse(t) for i in range(len(ic.pulses)) if ic.pulses[i].axis == "x"]
-  pulses_y = [ic.pulses[i].get_laserpulse(t) for i in range(len(ic.pulses)) if ic.pulses[i].axis == "y"]
-  pulses_z = [ic.pulses[i].get_laserpulse(t) for i in range(len(ic.pulses)) if ic.pulses[i].axis == "z"]
+  pulses_x = [ic.pulses[i].get_laserpulse(t) for i in range(len(ic.pulses)) \
+    if ic.pulses[i].axis == "x"]
+  pulses_y = [ic.pulses[i].get_laserpulse(t) for i in range(len(ic.pulses)) \
+    if ic.pulses[i].axis == "y"]
+  pulses_z = [ic.pulses[i].get_laserpulse(t) for i in range(len(ic.pulses)) \
+    if ic.pulses[i].axis == "z"]
   
   # TODO: Add as additional_info the names of the pulses as saved in point in the order they are saved
   results.data_handler.add_data_point(

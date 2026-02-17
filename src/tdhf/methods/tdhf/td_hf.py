@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 
-import sys
 import copy
 import numpy as np
 import logging
@@ -16,15 +15,16 @@ from tdhf.methods.shared.results import SimulationResults
 from tdhf.modules.propagators import RungeKutta, AdaptiveTimestepRungeKutta, MagnusSCF
 from tdhf.config.globals import AU_TO_FS
 from tdhf.config.input_config import InputConfig
-from tdhf.methods.shared.pulse import Pulse
 from tdhf.modules.operators import Operator, DipoleOperator
-from tdhf.methods.shared.shared import *
+from tdhf.methods.shared.shared import dm_differential_eq_from_EOM, update_fock, \
+ mo_to_ao_dm, save_induced_dipoles, save_pulse_history, save_trace_deviation
 from tdhf.logging.custom_logging import get_pyscf_verbosity
 
-# 1. Get Logger
 logger = logging.getLogger("tdhf.methods.tdhf")
 
-# TODO: remove dipole store axis
+# TODO: Remove 'absorption_dipole_store_axes' as it is operator specific
+# TODO: Move molecule initialisation elsewhere
+# TODO: Move operator preparation elsewhere
 def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] = []) -> SimulationResults:
 
   # Copy ic to save in results
@@ -35,11 +35,11 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
   )
     
   # Initialize molecule
-  mol = gto.Mole()  # NOTE: Gaussian Type Orbitals
+  mol = gto.Mole()  # Gaussian Type Orbitals
   mol.verbose = get_pyscf_verbosity(ic.log_level)
-  mol.atom = ic.molecule  # geometry of molecule
-  mol.basis = ic.basis  # basis set
-  mol.build()  # build molecular orbital basis
+  mol.atom = ic.molecule  # Geometry of molecule
+  mol.basis = ic.basis  # Basis set
+  mol.build()  # Build molecular orbital basis
 
   if ic.save:
     ic.cubefile_generator.write_molecule(mol)
@@ -62,7 +62,7 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
     "ab,ap,bq->pq", hcore, mean_field.mo_coeff, mean_field.mo_coeff, optimize="optimal"
   )
 
-  # PREPARE OPERATORS FOR OBSERVABLES IN MO BASIS
+  # Prepare operators
   if ic.approximate_absorption_spectrum or ic.calculate_absorption_spectrum or any(
     calculable.name.startswith("induced_dipole") for calculable in ic.calculables
   ):
@@ -113,7 +113,9 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
       cubes="",  # Initialize cubes field
     )
 
-    
+    #============#
+    # PROPAGATOR #
+    #============#
     # Initialize propagator
     func_kwargs={
       "hcore": hcore,
@@ -126,7 +128,8 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
       }
     match ic.propagation_type:
       case "rk":
-        propagator = RungeKutta(dm_differential_eq_from_EOM, ic.dt, t_end, func_kwargs=func_kwargs)
+        propagator = RungeKutta(dm_differential_eq_from_EOM, ic.dt, t_end, \
+                                func_kwargs=func_kwargs)
       case "adaptive_rk":
         propagator = AdaptiveTimestepRungeKutta(dm_differential_eq_from_EOM, \
           ic.dt, ic.propagation_safety_factor, ic.min_dt, ic.max_dt, \
@@ -145,7 +148,7 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
         )
         
     propagator.set_initial_condition(0, dm0)
-    # Only RK-based propagators need set_method
+    # Only runge kutta propagators need set_method
     if hasattr(propagator, "set_method"):
       propagator.set_method(ic.propagation_method)
 
@@ -155,6 +158,10 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
 
     t = t_start
     t_idx = 0
+
+    #===========#
+    # MAIN LOOP #
+    #===========#
     while t < t_end:
       t_idx += 1
       
@@ -164,7 +171,8 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
         if ic.save:
           status = ic.cubefile_generator.get_status()
           cube_status = f" .cube-written={status['written']}/{status['total']}"
-        progress.update(task, t_fs=fmt_compact2(t * AU_TO_FS, strip_trailing=False), cubes=cube_status)
+        progress.update(task, t_fs=fmt_compact2(t * AU_TO_FS, strip_trailing=False), \
+                        cubes=cube_status)
       progress.advance(task)
 
       #=====================#
@@ -202,10 +210,16 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
       #============================#
       # CALCULATION OF OBSERVABLES #
       #============================#
-      save_induced_dipoles(ic, results, dipoles_operator, dm, t)
+      axes_set_1 = [c.name[-1] for c in ic.calculables \
+                    if c.name.startswith("induced_dipole") \
+                    and c.is_time_to_calculate(current_time=t)]
+      save_induced_dipoles(axes_set_1, results, dipoles_operator, dm, t)
 
+      axes_set_2 = [a for a in "xyz" if not (ic.calculate_absorption_spectrum \
+                    and a not in absorption_dipole_store_axes)]
       if ic.approximate_absorption_spectrum or ic.calculate_absorption_spectrum:
-        save_absorption_induced_dipoles(ic, results, dipoles_operator, dm, t)
+        save_induced_dipoles(axes_set_2, results, dipoles_operator, dm, t, \
+                             prefix="absorption_")
       if ic.approximate_absorption_spectrum or ic.pulses is not None and len(ic.pulses) > 0:
         save_pulse_history(ic, results, t)
         
@@ -215,10 +229,10 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
       # Trace condition
       save_trace_deviation(results, dm, mol, t)
       
-  # Save information about this run for the visualisation
-  # in a metadata file
+  # Save metadata for cubefile visualisation
   if ic.save:
-    ic.cubefile_generator.write_metadata(ic.simulation_method,ic.propagation_method,ic.timeframe,ic.frames_interval)
+    ic.cubefile_generator.write_metadata(ic.simulation_method,ic.propagation_method, \
+                                         ic.timeframe,ic.frames_interval)
     ic.cubefile_generator.close()
   
   return results
