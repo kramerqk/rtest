@@ -153,7 +153,6 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
     # of density differences in the cubefile
     dm0_ao = mo_to_ao_dm(mean_field, dm0)
 
-
     t = t_start
     t_idx = 0
     while t < t_end:
@@ -203,77 +202,18 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
       #============================#
       # CALCULATION OF OBSERVABLES #
       #============================#
-      for calculable in ic.calculables:
-        match calculable.name:
-          case "induced_dipole_x" | "induced_dipole_y" | "induced_dipole_z":
-            # Calculate induced dipole along each axis
-            # and save it in 'results' 
-            if not calculable.is_time_to_calculate(current_time=t):
-              continue
-
-            axis_name = calculable.name[-1]  # get x/y/z
-            axis = int(chr(ord(axis_name)-72))
-            induced_dipole_along_axis_decayed = dipoles_operator.get_decayed_induced_dipole_along_axis(axis,t,dm)
-            results.data_handler.add_data_point(
-              name=f"induced_dipole_{axis_name}",
-              point=[t, induced_dipole_along_axis_decayed],
-            )
+      save_induced_dipoles(ic, results, dipoles_operator, dm, t)
 
       if ic.approximate_absorption_spectrum or ic.calculate_absorption_spectrum:
-        for axis_name in ["x", "y", "z"]:
-          # Only store relevant dipole axis for this run
-          if ic.calculate_absorption_spectrum:
-            if axis_name not in absorption_dipole_store_axes:
-              continue
-          # Reuse previous calculation if possible
-          induced_dipole_along_axis_stored = results.data_handler.get_data(f"induced_dipole_{axis_name}", error_if_missing=False, type="List")
-          if induced_dipole_along_axis_stored is not None:
-            if t == induced_dipole_along_axis_stored[-1][0]:
-              induced_dipole_along_axis_decayed = induced_dipole_along_axis_stored[-1][1]
-          else:
-            axis = int(chr(ord(axis_name)-72))
-            induced_dipole_along_axis_decayed = dipoles_operator.get_decayed_induced_dipole_along_axis(axis,t,dm)
-
-          results.data_handler.add_data_point(
-            name=f"absorption_induced_dipole_{axis_name}",
-            point=[t, induced_dipole_along_axis_decayed],
-          )
-
+        save_absorption_induced_dipoles(ic, results, dipoles_operator, dm, t)
       if ic.approximate_absorption_spectrum or ic.pulses is not None and len(ic.pulses) > 0:
-        pulses_x = [ic.pulses[i].get_laserpulse(t) for i in range(len(ic.pulses)) if ic.pulses[i].axis == "x"]
-        pulses_y = [ic.pulses[i].get_laserpulse(t) for i in range(len(ic.pulses)) if ic.pulses[i].axis == "y"]
-        pulses_z = [ic.pulses[i].get_laserpulse(t) for i in range(len(ic.pulses)) if ic.pulses[i].axis == "z"]
-        
-        # TODO: Add as additional_info the names of the pulses as saved in point in the order they are saved
-        results.data_handler.add_data_point(
-          name="pulse_history_x",
-          point=[t, pulses_x],
-          create_if_missing=True,
-        )
-        results.data_handler.add_data_point(
-          name="pulse_history_y",
-          point=[t, pulses_y],
-          create_if_missing=True,
-        )
-        results.data_handler.add_data_point(
-          name="pulse_history_z",
-          point=[t, pulses_z],
-          create_if_missing=True,
-        )
+        save_pulse_history(ic, results, t)
         
       #============#
       # VALIDATION #
       #============#
-
-      # Check trace condition of density matrix in MO basis, that is
-      # tr(dm) = n_electrons
-      trace_dm = np.trace(dm).real  # TODO why np.real?
-      trace_deviation = trace_dm - mol.nelectron
-      results.data_handler.add_data_point(
-        name="trace_density_matrix",
-        point=[t, trace_deviation],
-        create_if_missing=True,
-      )
+      # Trace condition
+      save_trace_deviation(results, dm, mol, t)
       
   # Save information about this run for the visualisation
   # in a metadata file
@@ -283,7 +223,6 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
   
   return results
   
-
 def tdhf(ic: SimulationConfig, method: Literal["tdhf", "dft"]) -> List[SimulationResults]:
   """Time-Dependent Hartree-Fock main function
   
@@ -327,7 +266,7 @@ def tdhf(ic: SimulationConfig, method: Literal["tdhf", "dft"]) -> List[Simulatio
   if ic.calculate_absorption_spectrum:
     logger.info("Number of simulation runs: 3 (calculate_absorption_spectrum is True, splitting pulses along x, y, z)")
     ic_copy = copy.deepcopy(ic)
-    for a in ["x", "y", "z"]:
+    for a in "xyz":
       # delete all pulses not along axis i
       ic_copy.pulses = [pulse for pulse in ic.pulses if pulse.axis == a]
       if len(ic_copy.pulses) == 0:

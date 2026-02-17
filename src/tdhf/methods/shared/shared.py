@@ -1,10 +1,101 @@
 import numpy as np
 from typing import List
 from typing_extensions import Literal
-from tdhf.methods.shared.pulse import Pulse
 
+from tdhf.methods.shared.pulse import Pulse
 from tdhf.modules.operators import Operator, DipoleOperator
 
+"""
+==================
+  SAVE FUNCTIONS
+==================
+
+These funtions are called depending on what is supposed to be
+saved according to the input config
+
+All of them take a an instance of 'results' and append their
+corresponding information
+"""
+
+def save_induced_dipoles(ic, results, dipoles_operator, dm, t):
+  for calculable in ic.calculables:
+    match calculable.name:
+      case "induced_dipole_x" | "induced_dipole_y" | "induced_dipole_z":
+        # Calculate induced dipole along each axis
+        # and save it in 'results' 
+
+        if not calculable.is_time_to_calculate(current_time=t):
+          continue
+
+        axis_name = calculable.name[-1]  # get x/y/z
+        axis = int(chr(ord(axis_name)-72))
+        induced_dipole_along_axis_decayed = dipoles_operator.get_decayed_induced_dipole_along_axis(axis,t,dm)
+        results.data_handler.add_data_point(
+          name=f"induced_dipole_{axis_name}",
+          point=[t, induced_dipole_along_axis_decayed],
+        )
+
+def save_absorption_induced_dipoles(ic, results, dipoles_operator, dm, t):
+  for axis_name in ["x", "y", "z"]:
+    # Only store relevant dipole axis for this run
+    if ic.calculate_absorption_spectrum:
+      print(absorption_dipole_store_axes)
+      if axis_name not in absorption_dipole_store_axes:
+        continue
+    # Reuse previous calculation if possible
+    induced_dipole_along_axis_stored = results.data_handler.get_data(f"induced_dipole_{axis_name}", error_if_missing=False, type="List")
+    if induced_dipole_along_axis_stored is not None:
+      if t == induced_dipole_along_axis_stored[-1][0]:
+        induced_dipole_along_axis_decayed = induced_dipole_along_axis_stored[-1][1]
+    else:
+      axis = int(chr(ord(axis_name)-72))
+      induced_dipole_along_axis_decayed = dipoles_operator.get_decayed_induced_dipole_along_axis(axis,t,dm)
+
+    results.data_handler.add_data_point(
+      name=f"absorption_induced_dipole_{axis_name}",
+      point=[t, induced_dipole_along_axis_decayed],
+    )
+
+def save_pulse_history(ic, results, t):
+  pulses_x = [ic.pulses[i].get_laserpulse(t) for i in range(len(ic.pulses)) if ic.pulses[i].axis == "x"]
+  pulses_y = [ic.pulses[i].get_laserpulse(t) for i in range(len(ic.pulses)) if ic.pulses[i].axis == "y"]
+  pulses_z = [ic.pulses[i].get_laserpulse(t) for i in range(len(ic.pulses)) if ic.pulses[i].axis == "z"]
+  
+  # TODO: Add as additional_info the names of the pulses as saved in point in the order they are saved
+  results.data_handler.add_data_point(
+    name="pulse_history_x",
+    point=[t, pulses_x],
+    create_if_missing=True,
+  )
+  results.data_handler.add_data_point(
+    name="pulse_history_y",
+    point=[t, pulses_y],
+    create_if_missing=True,
+  )
+  results.data_handler.add_data_point(
+    name="pulse_history_z",
+    point=[t, pulses_z],
+    create_if_missing=True,
+  )
+
+
+def save_trace_deviation(results, dm, mol, t):
+  # Check trace condition of density matrix in MO basis, that is
+  # tr(dm) = n_electrons
+  trace_deviation = np.trace(dm).real - mol.nelectron
+  results.data_handler.add_data_point(
+    name="trace_density_matrix",
+    point=[t, trace_deviation],
+    create_if_missing=True,
+  )
+
+"""
+==================================
+  SHARED COMPUTATIONAL FUNCTIONS
+==================================
+
+These functions are shared between all quantum chemistry methods
+"""
 
 def mo_to_ao_dm(rt, dm_mo):
   C = rt.mo_coeff
@@ -58,24 +149,15 @@ def update_fock(
   for pulse in laser_pulses:
     match pulse.axis:
       case "x":
-        # logger.debug("matched x")
         total_laser_E_x += pulse.get_laserpulse(t)
       case "y":
-        # logger.debug("matched y")
         total_laser_E_y += pulse.get_laserpulse(t)
       case "z":
-        # logger.debug("matched z")
         total_laser_E_z += pulse.get_laserpulse(t)
         
-  # logger.debug energies such that we can see if htey are != 0 even if they are extremely small with high precision
-  # logger.debug(f"DEBUG: total_laser_E_x at time {t}: {total_laser_E_x:.10e}")
-  # logger.debug(f"DEBUG: total_laser_E_y at time {t}: {total_laser_E_y:.10e}")
-  # logger.debug(f"DEBUG: total_laser_E_z at time {t}: {total_laser_E_z:.10e}")
-
-
-  fock += -1.0 * total_laser_E_x * dipole_operator.operator.mo_matrix[0, :, :]  # interaction along x-axis
-  fock += -1.0 * total_laser_E_y * dipole_operator.operator.mo_matrix[1, :, :]  # interaction along y-axis
-  fock += -1.0 * total_laser_E_z * dipole_operator.operator.mo_matrix[2, :, :]  # interaction along z-axis
+  fock += -1.0 * total_laser_E_x * dipole_operator.operator.mo_matrix[0, :, :]
+  fock += -1.0 * total_laser_E_y * dipole_operator.operator.mo_matrix[1, :, :]
+  fock += -1.0 * total_laser_E_z * dipole_operator.operator.mo_matrix[2, :, :]
 
   return fock
 
@@ -106,5 +188,3 @@ def dm_differential_eq_from_EOM(t, dm, mean_field, DFT, *args, **kwargs):
   dm_dt = -1.0j * commutator
 
   return dm_dt
-
-
