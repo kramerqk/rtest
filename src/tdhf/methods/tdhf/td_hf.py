@@ -104,7 +104,7 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
   with generate_progress_bar_object(time_units="fs", bar_width=30) as progress:
     task = progress.add_task(
       "Propagating",
-      total=n_steps,
+      total=t_end,
       t=fmt_compact2(t_start),
       t_start=fmt_compact2(t_start),
       t_end=fmt_compact2(t_end),
@@ -171,8 +171,13 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
         if ic.save:
           status = ic.cubefile_generator.get_status()
           cube_status = f" .cube-written={status['written']}/{status['total']}"
-        progress.update(task, t_fs=fmt_compact2(t * AU_TO_FS, strip_trailing=False), \
-                        cubes=cube_status)
+        progress.update(
+          task, 
+          completed=t, 
+          t_fs=fmt_compact2(
+            t * AU_TO_FS, 
+            strip_trailing=False),
+          cubes=cube_status)
       progress.advance(task)
 
       #=====================#
