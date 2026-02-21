@@ -25,7 +25,7 @@ logger = logging.getLogger("tdhf.methods.tdhf")
 # TODO: Remove 'absorption_dipole_store_axes' as it is operator specific
 # TODO: Move molecule initialisation elsewhere
 # TODO: Move operator preparation elsewhere
-def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] = []) -> SimulationResults:
+def td_hf_simulation(ic : InputConfig, pulses_isolated_along_axis: str | None = None) -> SimulationResults:
 
   # Copy ic to save in results
   ic_copy = copy.deepcopy(ic)
@@ -215,16 +215,22 @@ def td_hf_simulation(ic : InputConfig, absorption_dipole_store_axes: List[str] =
       #============================#
       # CALCULATION OF OBSERVABLES #
       #============================#
+      
+      # Save induced dipole for each axis in calculables
       axes_set_1 = [c.name[-1] for c in ic.calculables \
                     if c.name.startswith("induced_dipole") \
                     and c.is_time_to_calculate(current_time=t)]
       save_induced_dipoles(axes_set_1, results, dipoles_operator, dm, t)
 
-      axes_set_2 = [a for a in "xyz" if not (ic.calculate_absorption_spectrum \
-                    and a not in absorption_dipole_store_axes)]
-      if ic.approximate_absorption_spectrum or ic.calculate_absorption_spectrum:
-        save_induced_dipoles(axes_set_2, results, dipoles_operator, dm, t, \
-                             prefix="absorption_")
+      # Save induced dipole for absorption spectrum calculation
+      if ic.approximate_absorption_spectrum: # 1 run, we need all axes
+        axes_set_2 = [a for a in "xyz"]
+      elif ic.calculate_absorption_spectrum: # 3 runs, we need only the axis along which we are calculating the absorption spectrum in this simulation run
+        axes_set_2 = pulses_isolated_along_axis
+      if axes_set_2 is not None:
+        if ic.approximate_absorption_spectrum or ic.calculate_absorption_spectrum:
+          save_induced_dipoles(axes_set_2, results, dipoles_operator, dm, t, \
+                              prefix="absorption_")
       if ic.approximate_absorption_spectrum or ic.pulses is not None and len(ic.pulses) > 0:
         save_pulse_history(ic, results, t)
         
@@ -294,7 +300,7 @@ def tdhf(ic: SimulationConfig, method: Literal["tdhf", "dft"]) -> List[Simulatio
       ic_copy.calculables = [c for c in ic.calculables if c.name.endswith(a)]
       print(f"Calculating absorption spectrum along axis {a} with {len(ic_copy.pulses)} pulses")
       # TODO only store absorption_induced_dipole_{a} in results so that plotter doesn't have to make the explicit choice
-      sim_results.append(td_hf_simulation(ic_copy, absorption_dipole_store_axes=[a]))
+      sim_results.append(td_hf_simulation(ic_copy, pulses_isolated_along_axis=a))
   else:
     logger.info("Number of simulation runs: 1")
     sim_results.append(td_hf_simulation(ic))
