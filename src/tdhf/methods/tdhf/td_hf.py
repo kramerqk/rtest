@@ -162,11 +162,15 @@ def td_hf_simulation(ic : InputConfig, pulses_isolated_along_axis: str | None = 
     #===========#
     # MAIN LOOP #
     #===========#
+    last_progress_update_time = t_start - (t_end - t_start) / 200 - 1 # Ensure immediate update at start
     while t < t_end:
       t_idx += 1
       
       # Update progress bar 200 times in total
-      if t_idx % max(1, n_steps // 200) == 0:
+      # if t_idx % max(1, n_steps // 200) == 0:
+      # if t - last_progress_update_time >= (t_end - t_start) / 200:
+      if True:
+        last_progress_update_time = t
         cube_status = ""
         if ic.save:
           status = ic.cubefile_generator.get_status()
