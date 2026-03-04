@@ -55,6 +55,13 @@ def save_results(analysis_results: AnalysisResults, sim_results: List[Simulation
         f.write(ic.to_yaml())
     logger.info(f"Saved input configuration to {input_config_path}")
     
+    # save absorption spectrum if available
+    absorption_spectrum = analysis_results.data_handler.get_data(name="absorption_spectrum", error_if_missing=False, type="Numpy")
+    if absorption_spectrum is not None:
+        fname = f"{ic.run_id}_absorption_spectrum.npy"
+        np.save(os.path.join(output_dir, fname), absorption_spectrum)
+        logger.info(f"Saved absorption spectrum to {output_dir}/{fname}")
+    
 def save_figure(fig: plt.Figure, ic: InputConfig, filename: str, dpi=1000) -> None:
     """
     Save a matplotlib figure to disk.
