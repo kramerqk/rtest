@@ -113,13 +113,13 @@ def prepare_plot_data(results: AnalysisResults, ic: InputConfig) -> List[PlotDat
   
   # absorption spectrum
   if ic.approximate_absorption_spectrum or ic.calculate_absorption_spectrum:
-    absorption_spectrum = results.data_handler.get_data(name="absorption_spectrum", error_if_missing=True, type="Data")
+    absorption_spectrum = results.data_handler.get_data(name="absorption_spectrum", error_if_missing=True, return_type="Data")
     plot_data_list.append(PlotData(axes_names=["energy", "energy", "Rel. Int."], axes_units=["Ha", "eV", "arb."], data=absorption_spectrum))
 
   # laser fft
   for axis in ["x", "y", "z"]:
     field_spectrum_name = f"laser_field_{axis}_spectrum"
-    field_spectrum_data = results.data_handler.get_data(name=field_spectrum_name, error_if_missing=False, type="Data")
+    field_spectrum_data = results.data_handler.get_data(name=field_spectrum_name, error_if_missing=False, return_type="Data")
     if field_spectrum_data is not None:
       plot_data_list.append(PlotData(axes_names=["energy", "energy", "Rel. Int."], axes_units=["Ha", "eV", "arb."], data=field_spectrum_data))
     
@@ -131,7 +131,7 @@ def prepare_plot_data(results: AnalysisResults, ic: InputConfig) -> List[PlotDat
           # case type starts with induced_dipole
           case "induced_dipole_x" | "induced_dipole_y" | "induced_dipole_z":
             axis = calculable.name[-1]  # get x/y/z
-            dipole_data = results.sim_data_handlers[run].get_data(name=calculable.name, error_if_missing=True, type="Data")
+            dipole_data = results.sim_data_handlers[run].get_data(name=calculable.name, error_if_missing=True, return_type="Data")
             plot_data_list.append(PlotData(
               axes_names=["time", f"induced_dipole_{axis}"], 
               axes_units=["a.u.", "a.u."], 
@@ -150,7 +150,7 @@ def prepare_plot_data(results: AnalysisResults, ic: InputConfig) -> List[PlotDat
             r_dict = {"x": 0, "y": 1, "z": 2}
             if r_dict[induced_dipole_r[-1]] != run:
               continue
-          dipole_data = results.sim_data_handlers[run].get_data(name=f"absorption_{induced_dipole_r}", error_if_missing=True, type="Data")
+          dipole_data = results.sim_data_handlers[run].get_data(name=f"absorption_{induced_dipole_r}", error_if_missing=True, return_type="Data")
           plot_data_list.append(PlotData(
             axes_names=["time", f"induced_dipole_{induced_dipole_r[-1]}"],
             axes_units=["a.u.", "a.u."], 
@@ -163,9 +163,9 @@ def prepare_plot_data(results: AnalysisResults, ic: InputConfig) -> List[PlotDat
     ic = results.sim_input_configs[run]
     if ic.pulses:
       # list of Lists of values: [[time, [pulses_r]]] where pulses_r is list of pulse-intensities at that time
-      pulse_history_x = results.sim_data_handlers[run].get_data("pulse_history_x", type="List", error_if_missing=False)
-      pulse_history_y = results.sim_data_handlers[run].get_data("pulse_history_y", type="List", error_if_missing=False)
-      pulse_history_z = results.sim_data_handlers[run].get_data("pulse_history_z", type="List", error_if_missing=False)
+      pulse_history_x = results.sim_data_handlers[run].get_data("pulse_history_x", return_type="List", error_if_missing=False)
+      pulse_history_y = results.sim_data_handlers[run].get_data("pulse_history_y", return_type="List", error_if_missing=False)
+      pulse_history_z = results.sim_data_handlers[run].get_data("pulse_history_z", return_type="List", error_if_missing=False)
       
       # for each r create PlotData for the pulse
 
@@ -223,7 +223,7 @@ def prepare_plot_data(results: AnalysisResults, ic: InputConfig) -> List[PlotDat
           match calculable.name:
             # case type starts with induced_dipole
             case "induced_dipole_x" | "induced_dipole_y" | "induced_dipole_z":
-              induced_dipole_extrapolated = results.data_handler.get_data(f"{calculable.name}_extrapolated", type="Data", error_if_missing=True) 
+              induced_dipole_extrapolated = results.data_handler.get_data(f"{calculable.name}_extrapolated", return_type="Data", error_if_missing=True) 
               plot_data_list.append(PlotData(axes_names=["time", "induced_dipole_extrapolated"], axes_units=["a.u.", "a.u."], data=induced_dipole_extrapolated))
     
     

@@ -196,6 +196,8 @@ Alternatively, install dependencies using requirements.txt:
 pip install -r requirements.txt
 ```
 
+On WSL, you may need `pip install PyQt6` for matplotlib to display the generated plots in an interactive window. The corresponding .png-file will be saved regardless.
+
 ### CLI Usage
 
 1. Copy the template configuration file:

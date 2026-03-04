@@ -13,6 +13,9 @@ HA_TO_EV = 27.2114  # Hartree to eV conversion
 SPEED_OF_LIGHT = 137.03599908410834  # Speed of light in atomic units
 EV_UM = 1.239841984
 
+# -- Configuration
+MATPLOTLIB_NONINTERACTIVE_BACKEND = False
+
 # -- Tmp directories for presentation
 FOR_PRESENTATION_DIR = PROJECT_ROOT / "for_presentation"
 FOR_PRESENTATION_IMAGES_DIR = FOR_PRESENTATION_DIR / "images"

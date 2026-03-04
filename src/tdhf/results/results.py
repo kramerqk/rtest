@@ -29,7 +29,7 @@ def save_results(analysis_results: AnalysisResults, sim_results: List[Simulation
     
     for a in ["x", "y", "z"]:
         for r, sim_result in enumerate(sim_results):
-            induced_dipole_r = sim_result.data_handler.get_data("induced_dipole_" + a, error_if_missing=False, type="List")
+            induced_dipole_r = sim_result.data_handler.get_data("induced_dipole_" + a, error_if_missing=False, return_type="List")
             if induced_dipole_r is not None:
                 fname = f"{sim_result.input_config.run_id}_run{r}_induced_dipole_{a}.npy"
                 np.save(os.path.join(output_dir, fname),
@@ -39,7 +39,7 @@ def save_results(analysis_results: AnalysisResults, sim_results: List[Simulation
                 
     # save trace of density matrix if available
     for r, sim_result in enumerate(sim_results):
-        trace_density_matrix = sim_result.data_handler.get_data("trace_density_matrix", error_if_missing=False, type="List")
+        trace_density_matrix = sim_result.data_handler.get_data("trace_density_matrix", error_if_missing=False, return_type="List")
         if trace_density_matrix is not None:
             fname = f"{sim_result.input_config.run_id}_run{r}_trace_density_matrix.npy"
             np.save(os.path.join(output_dir, fname),
@@ -56,12 +56,15 @@ def save_results(analysis_results: AnalysisResults, sim_results: List[Simulation
     logger.info(f"Saved input configuration to {input_config_path}")
     
     # save absorption spectrum if available
-    absorption_spectrum = analysis_results.data_handler.get_data(name="absorption_spectrum", error_if_missing=False, type="Numpy")
+    absorption_spectrum = analysis_results.data_handler.get_data(name="absorption_spectrum", error_if_missing=False, return_type="List")
     if absorption_spectrum is not None:
+        # absorption_spectrum is list of [[[energy_Ha, energy_eV], rel_intensity, ...]]. 
+        # Converting it to [[energy_Ha, energy_eV, rel_intensity], ...] for saving as numpy array
+        absorption_spectrum = [[point[0][0], point[0][1], point[1]] for point in absorption_spectrum]
         fname = f"{ic.run_id}_absorption_spectrum.npy"
         np.save(os.path.join(output_dir, fname), absorption_spectrum)
         logger.info(f"Saved absorption spectrum to {output_dir}/{fname}")
-    
+
 def save_figure(fig: plt.Figure, ic: InputConfig, filename: str, dpi=1000) -> None:
     """
     Save a matplotlib figure to disk.

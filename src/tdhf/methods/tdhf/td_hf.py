@@ -182,7 +182,7 @@ def td_hf_simulation(ic : InputConfig, pulses_isolated_along_axis: str | None = 
             t * AU_TO_FS, 
             strip_trailing=False),
           cubes=cube_status)
-      progress.advance(task)
+      # progress.advance(task)
 
       #=====================#
       # DENSITY PROPAGATION #

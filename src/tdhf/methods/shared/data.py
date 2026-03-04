@@ -86,7 +86,7 @@ class DataHandler:
                 data.add_data_point(point)
                 return
     
-    def get_data(self, name: str, error_if_missing=True, type: Literal["List", "Data", "Numpy"]="Numpy") -> list | Data | np.ndarray | None:
+    def get_data(self, name: str, error_if_missing=True, return_type: Literal["List", "Data", "Numpy"]="Numpy") -> list | Data | np.ndarray | None:
         """
         Get the data for a specific Data object by name.
         
@@ -97,9 +97,9 @@ class DataHandler:
         """
         for data in self._data_list:
             if data.name == name:
-                if type == "Data":
+                if return_type == "Data":
                     return data
-                elif type == "Numpy":
+                elif return_type == "Numpy":
                     return np.array(data.get_data())
                 else:
                     return data.get_data()

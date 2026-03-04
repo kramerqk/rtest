@@ -21,7 +21,7 @@ def save_induced_dipoles(axes, results, dipoles_operator, dm, t, prefix=""):
     # Reuse previous calculation if possible
     induced_dipole_along_axis_stored = results.data_handler\
                                        .get_data(f"induced_dipole_{axis}", \
-                                       error_if_missing=False, type="List")
+                                       error_if_missing=False, return_type="List")
     if induced_dipole_along_axis_stored is not None \
       and t == induced_dipole_along_axis_stored[-1][0]:
         induced_dipole_along_axis_decayed = induced_dipole_along_axis_stored[-1][1]

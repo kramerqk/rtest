@@ -29,8 +29,8 @@ def _calculate_absorption_spectrum(ic: InputConfig, sim_results: List[Simulation
     
     a = ["x", "y", "z"][i]  # polarization axis for this sim result
 
-    induced_dipole_a = sim_result.data_handler.get_data(f"absorption_induced_dipole_{a}", type="List", error_if_missing=True)
-    pulse_history_a = sim_result.data_handler.get_data(f"pulse_history_{a}", type="List", error_if_missing=True)
+    induced_dipole_a = sim_result.data_handler.get_data(f"absorption_induced_dipole_{a}", return_type="List", error_if_missing=True)
+    pulse_history_a = sim_result.data_handler.get_data(f"pulse_history_{a}", return_type="List", error_if_missing=True)
     
     nt = len(induced_dipole_a)
     nts.append(nt)
@@ -72,6 +72,8 @@ def further_analysis(ic: InputConfig, sim_results: list[SimulationResults]) -> A
   if ic.calculate_absorption_spectrum:
     assert len(sim_results) > 1, "For absorption spectrum calculation, sim_results must be a list of SimulationResults from multiple runs."
     w, spec_i = _calculate_absorption_spectrum(ic, sim_results)
+    # TODO change this to data=[[w[i], w[i] * HA_TO_EV, spec_i[i]] for i in range(len(w))], 
+    # so that its homegenous list and can be converted to numpy
     analysis_results.data_handler.add_data(
       data=Data(
         name="absorption_spectrum",
@@ -87,17 +89,17 @@ def further_analysis(ic: InputConfig, sim_results: list[SimulationResults]) -> A
     
     # FORUIER TRANSFORM OF DIPOLE SIGNAL TO GET ABSORPTION SPECTRUM
 
-    nt = len(sim_results[0].data_handler.get_data("absorption_induced_dipole_x", type="List", error_if_missing=True))
+    nt = len(sim_results[0].data_handler.get_data("absorption_induced_dipole_x", return_type="List", error_if_missing=True))
     
     # List of values: [induced_dipole]
-    induced_dipole_x = [val[1] for val in sim_results[0].data_handler.get_data("absorption_induced_dipole_x", type="List", error_if_missing=True)]
-    induced_dipole_y = [val[1] for val in sim_results[0].data_handler.get_data("absorption_induced_dipole_y", type="List", error_if_missing=True)]
-    induced_dipole_z = [val[1] for val in sim_results[0].data_handler.get_data("absorption_induced_dipole_z", type="List", error_if_missing=True)]
+    induced_dipole_x = [val[1] for val in sim_results[0].data_handler.get_data("absorption_induced_dipole_x", return_type="List", error_if_missing=True)]
+    induced_dipole_y = [val[1] for val in sim_results[0].data_handler.get_data("absorption_induced_dipole_y", return_type="List", error_if_missing=True)]
+    induced_dipole_z = [val[1] for val in sim_results[0].data_handler.get_data("absorption_induced_dipole_z", return_type="List", error_if_missing=True)]
     
     # List of Lists of values: [[time, [pulses_r]]]
-    pulse_history_x = sim_results[0].data_handler.get_data("pulse_history_x", type="List", error_if_missing=True)
-    pulse_history_y = sim_results[0].data_handler.get_data("pulse_history_y", type="List", error_if_missing=True)
-    pulse_history_z = sim_results[0].data_handler.get_data("pulse_history_z", type="List", error_if_missing=True)
+    pulse_history_x = sim_results[0].data_handler.get_data("pulse_history_x", return_type="List", error_if_missing=True)
+    pulse_history_y = sim_results[0].data_handler.get_data("pulse_history_y", return_type="List", error_if_missing=True)
+    pulse_history_z = sim_results[0].data_handler.get_data("pulse_history_z", return_type="List", error_if_missing=True)
     
     # total field applied (sum of all pulses) - List of values: [field]
     field_x = [sum(val[1]) for val in pulse_history_x]
@@ -159,13 +161,13 @@ def further_analysis(ic: InputConfig, sim_results: list[SimulationResults]) -> A
     # store field_fft data
     
     if len(sim_results) > 1:
-      pulse_history_x = sim_results[0].data_handler.get_data("pulse_history_x", type="List", error_if_missing=False)
-      pulse_history_y = sim_results[1].data_handler.get_data("pulse_history_y", type="List", error_if_missing=False)
-      pulse_history_z = sim_results[2].data_handler.get_data("pulse_history_z", type="List", error_if_missing=False)
+      pulse_history_x = sim_results[0].data_handler.get_data("pulse_history_x", return_type="List", error_if_missing=False)
+      pulse_history_y = sim_results[1].data_handler.get_data("pulse_history_y", return_type="List", error_if_missing=False)
+      pulse_history_z = sim_results[2].data_handler.get_data("pulse_history_z", return_type="List", error_if_missing=False)
     else:
-      pulse_history_x = sim_results[0].data_handler.get_data("pulse_history_x", type="List", error_if_missing=False)
-      pulse_history_y = sim_results[0].data_handler.get_data("pulse_history_y", type="List", error_if_missing=False)
-      pulse_history_z = sim_results[0].data_handler.get_data("pulse_history_z", type="List", error_if_missing=False)
+      pulse_history_x = sim_results[0].data_handler.get_data("pulse_history_x", return_type="List", error_if_missing=False)
+      pulse_history_y = sim_results[0].data_handler.get_data("pulse_history_y", return_type="List", error_if_missing=False)
+      pulse_history_z = sim_results[0].data_handler.get_data("pulse_history_z", return_type="List", error_if_missing=False)
     
     nt = len(pulse_history_x) if pulse_history_x is not None else (len(pulse_history_y) if pulse_history_y is not None else (len(pulse_history_z) if pulse_history_z is not None else 0))
     
@@ -210,7 +212,7 @@ def further_analysis(ic: InputConfig, sim_results: list[SimulationResults]) -> A
         match calculable.name:
           # case type starts with induced_dipole
           case "induced_dipole_x" | "induced_dipole_y" | "induced_dipole_z":
-            dipole_data = sim_result.data_handler.get_data(calculable.name, type="List", error_if_missing=True)
+            dipole_data = sim_result.data_handler.get_data(calculable.name, return_type="List", error_if_missing=True)
             times = [val[0] for val in dipole_data]
             dipole_values = [val[1] for val in dipole_data]
 

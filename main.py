@@ -1,6 +1,8 @@
 from typing import List
 
 from matplotlib import pyplot as plt
+from matplotlib import use
+import matplotlib
 from tdhf.analysis.results_analysis import further_analysis
 from tdhf.methods.shared.results import SimulationResults
 from tdhf.config.input_config import InputConfig
@@ -11,8 +13,9 @@ from tdhf.plotting.plotter import plot_simulation_results
 from tdhf.results.results import save_results, save_figure
 from tdhf import setup_logging
 import logging
+import numpy as np
 
-
+# matplotlib.use('TkAgg')
 
 if __name__ == "__main__":
   setup_logging(log_level="INFO")
