@@ -93,13 +93,13 @@ def td_hf_simulation(ic : InputConfig, pulses_isolated_along_axis: str | None = 
   t_start, t_end = 0.0, ic.timeframe+ic.dt
   fock = np.zeros_like(hcore, dtype="complex")
 
-  if hasattr(ic, "min_dt"):
-    # NOTE: This is is just an approximation to the
-    # actual number of steps, which is determined adaptively
-    # Therefore, it should only be used for the progress bar
-    n_steps = t_end / ic.min_dt
-  else:
-    n_steps = t_end / ic.dt
+  # if hasattr(ic, "min_dt"):
+  #   # NOTE: This is is just an approximation to the
+  #   # actual number of steps, which is determined adaptively
+  #   # Therefore, it should only be used for the progress bar
+  #   n_steps = t_end / ic.min_dt
+  # else:
+  #   n_steps = t_end / ic.dt
 
   with generate_progress_bar_object(time_units="fs", bar_width=30) as progress:
     task = progress.add_task(
@@ -166,10 +166,8 @@ def td_hf_simulation(ic : InputConfig, pulses_isolated_along_axis: str | None = 
     while t < t_end:
       t_idx += 1
       
-      # Update progress bar 200 times in total
-      # if t_idx % max(1, n_steps // 200) == 0:
-      # if t - last_progress_update_time >= (t_end - t_start) / 200:
-      if True:
+      # Update progress bar around 200 times in total
+      if t - last_progress_update_time >= (t_end - t_start) / 200 or t_idx == 1 or t >= t_end:
         last_progress_update_time = t
         cube_status = ""
         if ic.save:
