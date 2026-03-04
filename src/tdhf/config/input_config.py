@@ -230,6 +230,18 @@ class InputConfig(SimulationConfig):
     }
     self.propagation_type = propagation_types[self.propagation_method]
   
+  def to_yaml(self) -> str:
+    """
+    Serialize the InputConfig to a YAML string.
+    """
+    # For simplicity, we can convert the dataclass to a dict and then dump it as YAML.
+    # We should exclude any non-serializable fields (like cubefile_generator).
+    serializable_dict = {k: v for k, v in self.__dict__.items() if k not in ['cubefile_generator']}
+    yaml_str = yaml.dump(serializable_dict)
+    # add comment to top of the YAML stating that it's not equivalent to an input.yaml and is meant for reference only
+    yaml_str = "# This YAML is a reference representation of the InputConfig. It is not meant to be used and won't necessarily work as an actual input.yaml file.\n" + yaml_str
+    return yaml_str
+  
   def _load_from_dict(self, config_dict: dict) -> None:
     """
     Load configuration from a dictionary without validation.

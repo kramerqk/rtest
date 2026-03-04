@@ -49,6 +49,12 @@ def save_results(analysis_results: AnalysisResults, sim_results: List[Simulation
 
     logger.info(f"Saved data to {output_dir}: {data_saved}")
     
+    # save input config to file for reference
+    input_config_path = os.path.join(output_dir, f"{ic.run_id}_input_config.yaml")
+    with open(input_config_path, "w") as f:
+        f.write(ic.to_yaml())
+    logger.info(f"Saved input configuration to {input_config_path}")
+    
 def save_figure(fig: plt.Figure, ic: InputConfig, filename: str, dpi=1000) -> None:
     """
     Save a matplotlib figure to disk.
