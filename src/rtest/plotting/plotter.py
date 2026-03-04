@@ -9,7 +9,7 @@ import rtest.methods.shared.data as Data
 from rtest.methods.shared.pulse import Pulse
 from rtest.methods.shared.results import AnalysisResults
 
-logger = logging.getLogger("tdhf.plotting")
+logger = logging.getLogger("rtest.plotting")
 
 # units_dict = { TODO
 #     "AU": "a.u.",

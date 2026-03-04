@@ -27,7 +27,7 @@ from rtest.methods.shared.pulse import Pulse
 # Expose logging utilities
 from rtest.logging.custom_logging import setup_logging
 
-# Define what gets imported with "from tdhf import *"
+# Define what gets imported with "from rtest import *"
 __all__ = [
     "tdhf",
     "SimulationConfig",

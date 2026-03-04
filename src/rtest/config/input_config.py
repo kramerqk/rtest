@@ -9,7 +9,7 @@ from rtest.cubefile.cubefile_generator import CubefileGenerator
 from importlib.resources import files
 import logging
 
-logger = logging.getLogger("tdhf.config.input")
+logger = logging.getLogger("rtest.config.input")
 
 class InputConfig(SimulationConfig):
   """
@@ -263,7 +263,7 @@ class InputConfig(SimulationConfig):
     """
     Get the reference molecule string from "definitions/reference_molecules.yaml".
     """
-    reference_molecules_yaml = files('tdhf.definitions').joinpath('reference_molecules.yaml')
+    reference_molecules_yaml = files('rtest.definitions').joinpath('reference_molecules.yaml')
     with reference_molecules_yaml.open('r') as f:
       reference_molecules = yaml.safe_load(f)
     if ref_molecule_name in reference_molecules:

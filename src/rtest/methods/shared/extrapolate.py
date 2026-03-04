@@ -8,7 +8,7 @@ from scipy.signal import hilbert
 from typing import Tuple, Optional
 import logging
 
-logger = logging.getLogger("tdhf.methods.extrapolate")
+logger = logging.getLogger("rtest.methods.extrapolate")
 
 
 def _cosine_taper(n: int) -> np.ndarray:

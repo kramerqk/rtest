@@ -40,13 +40,13 @@ def get_pyscf_verbosity(log_level: str) -> int:
 
 def setup_logging(log_level: str):
     """
-    Configure logging for the tdhf library.
+    Configure logging for the rtest library.
     
     Args:
         log_level: One of "WARNING", "INFO", "VERBOSE", or "DEBUG"
     
     Note:
-        This function configures logging for loggers starting with "tdhf.".
+        This function configures logging for loggers starting with "rtest.".
         It uses RichHandler for pretty console output.
     """
     # Get the numeric log level
@@ -55,12 +55,12 @@ def setup_logging(log_level: str):
     
     numeric_level = LOG_LEVEL_MAP[log_level]
     
-    # Configure the tdhf logger (not the root logger)
-    tdhf_logger = logging.getLogger("tdhf")
-    tdhf_logger.setLevel(numeric_level)
+    # Configure the rtest logger (not the root logger)
+    rtest_logger = logging.getLogger("rtest")
+    rtest_logger.setLevel(numeric_level)
     
     # Remove existing handlers to avoid duplicates
-    tdhf_logger.handlers.clear()
+    rtest_logger.handlers.clear()
     
     # Add RichHandler
     handler = RichHandler(
@@ -76,10 +76,10 @@ def setup_logging(log_level: str):
     formatter = logging.Formatter("%(message)s", datefmt="[%X]")
     handler.setFormatter(formatter)
     
-    tdhf_logger.addHandler(handler)
+    rtest_logger.addHandler(handler)
     
     # Prevent propagation to root logger to avoid duplicate logs
-    tdhf_logger.propagate = False
+    rtest_logger.propagate = False
 
     # Configure warning display based on log level
     warnings.simplefilter("default")

@@ -23,7 +23,7 @@ if __name__ == "__main__":
   ic = InputConfig.from_yaml(yaml_path="input.yaml", do_validation=True)
   # Setup Logging & Warnings
   setup_logging(log_level=ic.log_level)
-  logger = logging.getLogger("tdhf.main")
+  logger = logging.getLogger("rtest.main")
   
   logger.info(f"Starting simulation. Method: [bold cyan]{ic.simulation_method}[/]", extra={"markup": True})
   match ic.simulation_method:

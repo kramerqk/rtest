@@ -19,7 +19,7 @@ class SimulationConfig:
   
   **Example**:
     ```python
-    from tdhf import SimulationConfig, tdhf, SimulationResults
+    from rtest import SimulationConfig, tdhf, SimulationResults
     # use config = SimulationConfig(...) for more options
     config = SimulationConfig.create(
         molecule="H2O",
@@ -195,7 +195,7 @@ class SimulationConfig:
         SimulationConfig
         
     Example:
-        from tdhf import tdhf, SimulationConfig
+        from rtest import tdhf, SimulationConfig
         
         config = SimulationConfig.create(
             molecule="H2",

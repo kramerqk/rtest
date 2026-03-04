@@ -63,7 +63,7 @@ import yaml
 
 import logging
 # get logger
-logger = logging.getLogger("tdhf.config.schema")
+logger = logging.getLogger("rtest.config.schema")
 
 
 # ---------- SIMULATION ----------

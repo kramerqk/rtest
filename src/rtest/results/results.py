@@ -19,7 +19,7 @@ def save_results(analysis_results: AnalysisResults, sim_results: List[Simulation
     import os
     import logging
 
-    logger = logging.getLogger("tdhf.results")
+    logger = logging.getLogger("rtest.results")
     output_dir = str(get_data_path(ic.run_id))
     os.makedirs(output_dir, exist_ok=True)
 
@@ -79,5 +79,5 @@ def save_figure(fig: plt.Figure, ic: InputConfig, filename: str, dpi=1000) -> No
     fname = f"{ic.run_id}_{filename}"
     fig_path = os.path.join(output_dir, fname)
     fig.savefig(fig_path, dpi=dpi)
-    logger = logging.getLogger("tdhf.results")
+    logger = logging.getLogger("rtest.results")
     logger.info(f"Saved figure to {fig_path}")

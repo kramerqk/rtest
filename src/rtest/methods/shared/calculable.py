@@ -3,7 +3,7 @@ import numpy as np
 import logging
 
 # 1. Get Logger
-logger = logging.getLogger("tdhf.methods.calculable")
+logger = logging.getLogger("rtest.methods.calculable")
 
 class _CalculationInterval:
   """

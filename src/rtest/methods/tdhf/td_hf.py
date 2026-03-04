@@ -20,7 +20,7 @@ from rtest.methods.shared.shared import dm_differential_eq_from_EOM, update_fock
  mo_to_ao_dm, save_induced_dipoles, save_pulse_history, save_trace_deviation
 from rtest.logging.custom_logging import get_pyscf_verbosity
 
-logger = logging.getLogger("tdhf.methods.tdhf")
+logger = logging.getLogger("rtest.methods.tdhf")
 
 # TODO: Remove 'absorption_dipole_store_axes' as it is operator specific
 # TODO: Move molecule initialisation elsewhere
@@ -255,7 +255,7 @@ def tdhf(ic: SimulationConfig, method: Literal["tdhf", "dft"]) -> List[Simulatio
   
   Example:
     ```python
-    from tdhf import tdhf, SimulationConfig
+    from rtest import tdhf, SimulationConfig
     
     config = SimulationConfig.create(
         molecule="H2",

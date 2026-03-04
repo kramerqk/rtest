@@ -12,7 +12,7 @@ class ButcherTableau:
     self.method = method
 
     # Access package data file using importlib.resources
-    butcher_tableaus_yaml = files("tdhf.modules").joinpath("butcher_tableaus.yaml")
+    butcher_tableaus_yaml = files("rtest.modules").joinpath("butcher_tableaus.yaml")
     with butcher_tableaus_yaml.open("r") as f:
       yaml_loader = get_fraction_loader() # necessary to read fractional coefficients
       data = yaml.load(f, Loader=yaml_loader)
