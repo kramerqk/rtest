@@ -44,7 +44,7 @@ pip install --upgrade --force-reinstall --no-deps git+https://github.com/kramerq
 
 To check your current version:
 ```bash
-pip show tdhf
+pip show rtest
 ```
 
 ## Usage
@@ -53,7 +53,7 @@ pip show tdhf
 
 ```python
 from typing import List
-from tdhf import tdhf, SimulationConfig, SimulationResults, setup_logging
+from rtest import tdhf, SimulationConfig, SimulationResults, setup_logging
 
 # Enable logging
 setup_logging("INFO")
@@ -83,9 +83,9 @@ print(f"induced_dipole_x data: {induced_dipole_x}")
 ### Advanced Configuration
 
 ```python
-from tdhf import tdhf, SimulationConfig
-from tdhf.methods.shared.pulse import Pulse
-from tdhf.methods.shared.calculable import Calculable
+from rtest import tdhf, SimulationConfig
+from rtest.methods.shared.pulse import Pulse
+from rtest.methods.shared.calculable import Calculable
 
 # Custom configuration with pulses and observables
 config = SimulationConfig(
@@ -124,13 +124,13 @@ You easily enable logging by calling `setup_logging`:
 
 <!-- **Option 1: Use the built-in helper (recommended for quick setup)** -->
 ```python
-from tdhf import setup_logging
+from rtest import setup_logging
 
 # Enable logging
 setup_logging("INFO")
 
 # Now run the simulation
-from tdhf import tdhf, SimulationConfig
+from rtest import tdhf, SimulationConfig
 ...
 ```
 
@@ -153,16 +153,16 @@ logging.getLogger("tdhf").addHandler(logging.StreamHandler())
 - `"DEBUG"` - Show all debugging information
 
 ## Project Structure
-- `src/tdhf/analysis/` - Post-simulation analysis
-- `src/tdhf/config/` - Globals, config-handling of both CLI [`.yaml`] and library-usage
-- `src/tdhf/cubefile/` - Cube file generation for molecular visualization
-- `src/tdhf/definitions` - Molecule coordinate definitions (`"H2"`, `"H2O"`, etc.)
-- `src/tdhf/helpers` - Misc. helpers
-- `src/tdhf/logging` - Logging utility
-- `src/tdhf/methods/` - Core simulation methods (TDHF [hf, dft], ~~TDDFT~~, ~~TDHFCIS~~)
-- `src/tdhf/modules/` - Propagators, misc.
-- `src/tdhf/plotting/` - Visualization utilities
-- `src/tdhf/results` - Results plotting and saving
+- `src/rtest/analysis/` - Post-simulation analysis
+- `src/rtest/config/` - Globals, config-handling of both CLI [`.yaml`] and library-usage
+- `src/rtest/cubefile/` - Cube file generation for molecular visualization
+- `src/rtest/definitions` - Molecule coordinate definitions (`"H2"`, `"H2O"`, etc.)
+- `src/rtest/helpers` - Misc. helpers
+- `src/rtest/logging` - Logging utility
+- `src/rtest/methods/` - Core simulation methods (TDHF [hf, dft], ~~TDDFT~~, ~~TDHFCIS~~)
+- `src/rtest/modules/` - Propagators, misc.
+- `src/rtest/plotting/` - Visualization utilities
+- `src/rtest/results` - Results plotting and saving
 
 ---
 
@@ -226,7 +226,7 @@ Then open http://localhost:8000 in your browser to view the 3D molecular visuali
 ### CLI Configuration
 
 The CLI simulation is configured via `input.yaml`. Key options include:
-- **Simulation method**: Choose between Hartree-Fock (`hf`) or DFT (`dft`, `dft_not_von_neumann`)
+- **Simulation method**: Hartree-Fock (`hf`) or density functional theory (`dft`)
 - **System definition**: Define your molecular system
 - **Propagation parameters**: Set timesteps, integration methods, etc.
 

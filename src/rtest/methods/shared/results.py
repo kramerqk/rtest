@@ -1,6 +1,6 @@
 from typing import List
-from tdhf.methods.shared.data import DataHandler
-from tdhf.config.input_config import InputConfig
+from rtest.methods.shared.data import DataHandler
+from rtest.config.input_config import InputConfig
 
 
 class SimulationResults:

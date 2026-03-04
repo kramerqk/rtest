@@ -12,20 +12,20 @@ __version__ = "0.0.1"
 __author__ = "tbd"  # TODO
 
 # Expose main simulation functions
-from tdhf.methods.tdhf.td_hf import tdhf
+from rtest.methods.tdhf.td_hf import tdhf
 
 # Expose configuration
-from tdhf.config.simulation_config import SimulationConfig
+from rtest.config.simulation_config import SimulationConfig
 
 # Expose results
-from tdhf.methods.shared.results import SimulationResults
+from rtest.methods.shared.results import SimulationResults
 
 # Expose calculables and pulses
-from tdhf.methods.shared.calculable import Calculable
-from tdhf.methods.shared.pulse import Pulse
+from rtest.methods.shared.calculable import Calculable
+from rtest.methods.shared.pulse import Pulse
 
 # Expose logging utilities
-from tdhf.logging.custom_logging import setup_logging
+from rtest.logging.custom_logging import setup_logging
 
 # Define what gets imported with "from tdhf import *"
 __all__ = [

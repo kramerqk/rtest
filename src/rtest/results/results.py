@@ -2,9 +2,9 @@ import logging
 from typing import List
 from matplotlib import pyplot as plt
 import numpy as np
-from tdhf.config.input_config import InputConfig
-from tdhf.config.globals import get_data_path, get_figures_path
-from tdhf.methods.shared.results import AnalysisResults, SimulationResults
+from rtest.config.input_config import InputConfig
+from rtest.config.globals import get_data_path, get_figures_path
+from rtest.methods.shared.results import AnalysisResults, SimulationResults
 import os
 
 def save_results(analysis_results: AnalysisResults, sim_results: List[SimulationResults], ic: InputConfig) -> None:

@@ -1,15 +1,15 @@
 from typing import List
 
 from matplotlib import pyplot as plt
-from tdhf.analysis.results_analysis import further_analysis
-from tdhf.methods.shared.results import SimulationResults
-from tdhf.config.input_config import InputConfig
-from tdhf.config.globals import write_js_config
-from tdhf.methods.tdhf.td_hf import tdhf
-from tdhf.methods.tddft.td_dft import td_dft_simulation
-from tdhf.plotting.plotter import plot_simulation_results
-from tdhf.results.results import save_results, save_figure
-from tdhf import setup_logging
+from rtest.analysis.results_analysis import further_analysis
+from rtest.methods.shared.results import SimulationResults
+from rtest.config.input_config import InputConfig
+from rtest.config.globals import write_js_config
+from rtest.methods.tdhf.td_hf import tdhf
+from rtest.methods.tddft.td_dft import td_dft_simulation
+from rtest.plotting.plotter import plot_simulation_results
+from rtest.results.results import save_results, save_figure
+from rtest import setup_logging
 import logging
 
 # matplotlib.use('TkAgg')

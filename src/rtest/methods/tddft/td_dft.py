@@ -9,10 +9,10 @@ from pyscf import dft
 from pyscf import gto
 from pyscf import tdscf
 
-from tdhf.config.simulation_config import SimulationConfig
-from tdhf.config.globals import HA_TO_EV, SPEED_OF_LIGHT
-from tdhf.config.input_config import InputConfig
-from tdhf.modules import propagators
+from rtest.config.simulation_config import SimulationConfig
+from rtest.config.globals import HA_TO_EV, SPEED_OF_LIGHT
+from rtest.config.input_config import InputConfig
+from rtest.modules import propagators
 
 
 class Operator:
@@ -96,7 +96,7 @@ def td_dft_simulation(input_config: Union[InputConfig, SimulationConfig]):
 
   # Build molecule from input config
   mol = gto.Mole()
-  from tdhf.logging.custom_logging import get_pyscf_verbosity
+  from rtest.logging.custom_logging import get_pyscf_verbosity
   mol.verbose = get_pyscf_verbosity(input_config.log_level)
   mol.atom = input_config.molecule
   mol.basis = input_config.basis

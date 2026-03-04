@@ -2,6 +2,6 @@
 Plotting of simulation/analysis results.
 """
 
-from tdhf.plotting import plotter
+from rtest.plotting import plotter
 
 __all__ = ['plotter']

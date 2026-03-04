@@ -53,7 +53,7 @@ from __future__ import annotations
 # and reduces runtime overhead from evaluating annotations.
 
 from importlib.resources import files
-import tdhf.definitions
+import rtest.definitions
 
 from typing import List, Optional, Literal, Dict
 
@@ -462,14 +462,14 @@ class InputConfigModel(BaseModel):
         # This is done here because it requires loading an external file
         if self.system.reference_molecule is not None:
             yaml_filename = 'reference_molecules.yaml'
-            reference_molecules_yaml = files(tdhf.definitions).joinpath(yaml_filename)
+            reference_molecules_yaml = files(rtest.definitions).joinpath(yaml_filename)
             
             with reference_molecules_yaml.open('r') as f:
                 reference_molecules = yaml.safe_load(f)
             if self.system.reference_molecule not in reference_molecules:
                 raise ValueError(
                     f"No default coordinates for reference molecule '{self.system.reference_molecule}' "
-                    f"found in '{tdhf.definitions.__name__}/{yaml_filename}'. "
+                    f"found in '{rtest.definitions.__name__}/{yaml_filename}'. "
                     f"Available molecules: {list(reference_molecules.keys())}"
                 )
 

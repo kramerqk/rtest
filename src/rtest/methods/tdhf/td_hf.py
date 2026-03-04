@@ -8,17 +8,17 @@ from typing_extensions import Literal
 
 from pyscf import ao2mo, gto, scf
 
-from tdhf.config.simulation_config import SimulationConfig
-from tdhf.methods.shared.data import DataHandler
-from tdhf.methods.shared.progress import generate_progress_bar_object, fmt_compact2
-from tdhf.methods.shared.results import SimulationResults
-from tdhf.modules.propagators import RungeKutta, AdaptiveTimestepRungeKutta, MagnusSCF
-from tdhf.config.globals import AU_TO_FS
-from tdhf.config.input_config import InputConfig
-from tdhf.modules.operators import Operator, DipoleOperator
-from tdhf.methods.shared.shared import dm_differential_eq_from_EOM, update_fock, \
+from rtest.config.simulation_config import SimulationConfig
+from rtest.methods.shared.data import DataHandler
+from rtest.methods.shared.progress import generate_progress_bar_object, fmt_compact2
+from rtest.methods.shared.results import SimulationResults
+from rtest.modules.propagators import RungeKutta, AdaptiveTimestepRungeKutta, MagnusSCF
+from rtest.config.globals import AU_TO_FS
+from rtest.config.input_config import InputConfig
+from rtest.modules.operators import Operator, DipoleOperator
+from rtest.methods.shared.shared import dm_differential_eq_from_EOM, update_fock, \
  mo_to_ao_dm, save_induced_dipoles, save_pulse_history, save_trace_deviation
-from tdhf.logging.custom_logging import get_pyscf_verbosity
+from rtest.logging.custom_logging import get_pyscf_verbosity
 
 logger = logging.getLogger("tdhf.methods.tdhf")
 

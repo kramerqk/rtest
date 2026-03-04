@@ -1,8 +1,8 @@
 import numpy as np
 from typing import List
 
-from tdhf.methods.shared.pulse import Pulse
-from tdhf.modules.operators import DipoleOperator
+from rtest.methods.shared.pulse import Pulse
+from rtest.modules.operators import DipoleOperator
 
 """
 ==================

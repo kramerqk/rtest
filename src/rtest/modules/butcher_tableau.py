@@ -1,6 +1,6 @@
 import yaml
 from importlib.resources import files
-from tdhf.helpers.fraction_loader import get_fraction_loader
+from rtest.helpers.fraction_loader import get_fraction_loader
 
 MATH_EPS = 1e-14
 class ButcherTableau:

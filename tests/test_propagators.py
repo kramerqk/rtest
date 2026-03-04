@@ -1,6 +1,6 @@
 import pytest
 
-from tdhf.modules.propagators import RungeKutta, AdaptiveTimestepRungeKutta
+from rtest.modules.propagators import RungeKutta, AdaptiveTimestepRungeKutta
 import numpy as np
 
 """
